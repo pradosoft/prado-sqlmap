@@ -12,6 +12,7 @@ namespace Prado\Data\SqlMap\Configuration;
 
 use Prado\Collections\TMap;
 use Prado\Data\SqlMap\DataMapper\TSqlMapException;
+use Prado\TPropertyValue;
 
 /**
  * TResultMap corresponds to <resultMap> mapping tag.
@@ -45,6 +46,8 @@ class TResultMap extends \Prado\TComponent
 	private $_groupBy;
 	private $_discriminator;
 	private $_ID;
+	private $_autoMapping;
+	private $_constructorArgs = [];
 
 	/**
 	 * Initialize the columns collection.
@@ -153,18 +156,111 @@ class TResultMap extends \Prado\TComponent
 	}
 
 	/**
+	 * @return string result class name, the same as {@see getClass}.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getType()
+	{
+		return $this->getClass();
+	}
+
+	/**
+	 * Sets the result class by its MyBatis attribute name.
+	 * @param string $value result class name, the same as {@see setClass}.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setType($value)
+	{
+		$this->setClass($value);
+	}
+
+	/**
+	 * @return ?bool whether columns without a `<result>` map to the property of
+	 * the same name. Null is the `autoMappingBehavior` setting of the manager.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getAutoMapping()
+	{
+		return $this->_autoMapping;
+	}
+
+	/**
+	 * @param null|bool|string $value whether columns without a `<result>` map to
+	 * the property of the same name.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setAutoMapping($value)
+	{
+		$this->_autoMapping = ($value === null || $value === '') ? null : TPropertyValue::ensureBoolean($value);
+	}
+
+	/**
+	 * @return TResultProperty[] constructor arguments in declaration order.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getConstructorArgs()
+	{
+		return $this->_constructorArgs;
+	}
+
+	/**
+	 * Adds a constructor argument, from an `<idArg>` or `<arg>` element of `<constructor>`.
+	 * An argument with a property name is passed to the constructor by that name.
+	 * An argument without one is passed by position.
+	 * @param TResultProperty $property column mapping of the argument.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function addConstructorArg(TResultProperty $property)
+	{
+		$this->_constructorArgs[] = $property;
+	}
+
+	/**
+	 * @return string[] the columns of the `<id>` results and `<idArg>` constructor arguments.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getIdColumns()
+	{
+		$columns = [];
+		foreach ($this->_constructorArgs as $property) {
+			if ($property->getIsId() && (string) $property->getColumn() !== '') {
+				$columns[] = $property->getColumn();
+			}
+		}
+		foreach ($this->_columns as $property) {
+			if ($property->getIsId() && (string) $property->getColumn() !== '') {
+				$columns[] = $property->getColumn();
+			}
+		}
+		return $columns;
+	}
+
+	/**
 	 * Create a new instance of the class of this result map.
-	 * @param \Prado\Data\SqlMap\DataMapper\TSqlMapTypeHandlerRegistry $registry type handler registry.
-	 * @throws TSqlMapException
+	 * A result map with constructor arguments passes the mapped column values of
+	 * the row to the constructor.
+	 * @param \Prado\Data\SqlMap\DataMapper\TSqlMapTypeHandlerRegistry $registry type handler registry
+	 * @param ?array $row result set row, for the constructor arguments.
 	 * @return mixed new result object.
 	 */
-	public function createInstanceOfResult($registry)
+	public function createInstanceOfResult($registry, $row = null)
 	{
 		$handler = $registry->getTypeHandler($this->getClass());
 		$handlerClass = $handler !== null ? $handler::class : 'null';
 		try {
 			if ($handler !== null) {
 				return $handler->createNewInstance();
+			} elseif (count($this->_constructorArgs) > 0 && $row !== null) {
+				$arguments = [];
+				foreach ($this->_constructorArgs as $property) {
+					$value = $property->getPropertyValue($registry, $row);
+					if ((string) $property->getProperty() !== '') {
+						$arguments[$property->getProperty()] = $value;
+					} else {
+						$arguments[] = $value;
+					}
+				}
+				return $registry->createInstanceOf($this->getClass(), $arguments);
 			} else {
 				return $registry->createInstanceOf($this->getClass());
 			}

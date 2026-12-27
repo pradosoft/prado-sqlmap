@@ -11,6 +11,7 @@
 namespace Prado\Data\SqlMap\Statements;
 
 use Prado\Collections\TList;
+use Prado\Data\SqlMap\DataMapper\TInvalidPropertyException;
 use Prado\Data\SqlMap\DataMapper\TPropertyAccess;
 use Prado\Data\SqlMap\DataMapper\TSqlMapExecutionException;
 
@@ -168,7 +169,14 @@ class TSqlMapObjectCollectionTree extends \Prado\TComponent
 		$parentObject = $this->_entries[$parent]['object'];
 		$property = $this->_entries[$nodes[0]]['property'];
 
-		$list = TPropertyAccess::get($parentObject, $property);
+		try {
+			$list = TPropertyAccess::get($parentObject, $property);
+		} catch (TInvalidPropertyException) {
+			$list = null;
+		}
+		if ($list === null) {
+			$list = [];
+		}
 
 		foreach ($nodes as $node) {
 			if ($list instanceof TList) {

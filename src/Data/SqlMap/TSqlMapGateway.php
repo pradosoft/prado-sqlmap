@@ -13,6 +13,7 @@ namespace Prado\Data\SqlMap;
 use Prado\Collections\TList;
 use Prado\Collections\TMap;
 use Prado\Collections\TPagedList;
+use Prado\Data\SqlMap\DataMapper\TSqlMapExecutionException;
 use Prado\Data\SqlMap\DataMapper\TSqlMapPagedList;
 use Prado\Prado;
 
@@ -198,6 +199,131 @@ class TSqlMapGateway extends \Prado\TComponent
 	{
 		$statement = $this->getSqlMapManager()->getMappedStatement($statementName);
 		return $statement->executeQueryForMap($this->getDbConnection(), $parameter, $keyProperty, $valueProperty, $skip, $max, $delegate);
+	}
+
+	/**
+	 * Executes a select statement that returns at most one row.
+	 * @param string $statementName The name of the sql statement to execute.
+	 * @param mixed $parameter The object used to set the parameters in the SQL.
+	 * @throws TSqlMapExecutionException if the statement returns more than one result object.
+	 * @return mixed the result object, null when the statement returns no row.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function selectOne($statementName, $parameter = null)
+	{
+		$list = $this->queryForList($statementName, $parameter);
+		$count = count($list);
+		if ($count > 1) {
+			throw new TSqlMapExecutionException('sqlmap_too_many_results', $statementName, $count);
+		}
+		return $count === 1 ? $list[0] : null;
+	}
+
+	/**
+	 * Executes a select statement and returns its result objects.
+	 * @param string $statementName The name of the sql statement to execute.
+	 * @param mixed $parameter The object used to set the parameters in the SQL.
+	 * @param int $offset The number of rows to skip over.
+	 * @param int $limit The maximum number of rows to return, -1 for no limit.
+	 * @return array|\ArrayAccess A List of result objects.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function selectList($statementName, $parameter = null, $offset = 0, $limit = -1)
+	{
+		return $this->queryForList($statementName, $parameter, null, $offset > 0 ? $offset : -1, $limit);
+	}
+
+	/**
+	 * Executes a select statement and returns its result objects in an array
+	 * indexed by one of their properties.
+	 * @param string $statementName The name of the sql statement to execute.
+	 * @param mixed $parameter The object used to set the parameters in the SQL.
+	 * @param string $mapKey The property of the result object to be used as the key.
+	 * @param int $offset The number of rows to skip over.
+	 * @param int $limit The maximum number of rows to return, -1 for no limit.
+	 * @return array result objects indexed by `$mapKey`.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function selectMap($statementName, $parameter, $mapKey, $offset = 0, $limit = -1)
+	{
+		return $this->queryForMap($statementName, $parameter, $mapKey, null, $offset > 0 ? $offset : -1, $limit);
+	}
+
+	/**
+	 * Executes a select statement and returns a generator that maps one row for
+	 * each iteration. The statement executes when the iteration starts. A cursor
+	 * does not read from or write to a cache model.
+	 * @param string $statementName The name of the sql statement to execute.
+	 * @param mixed $parameter The object used to set the parameters in the SQL.
+	 * @param int $offset The number of rows to skip over.
+	 * @param int $limit The maximum number of rows to return, -1 for no limit.
+	 * @return \Generator result objects.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function selectCursor($statementName, $parameter = null, $offset = 0, $limit = -1)
+	{
+		$statement = $this->getSqlMapManager()->getMappedStatement($statementName);
+		$skip = $offset > 0 ? $offset : -1;
+		if (method_exists($statement, 'executeQueryForCursor')) {
+			return $statement->executeQueryForCursor($this->getDbConnection(), $parameter, $skip, $limit);
+		}
+		return (function () use ($statement, $parameter, $skip, $limit) {
+			yield from $statement->executeQueryForList($this->getDbConnection(), $parameter, null, $skip, $limit);
+		})();
+	}
+
+	/**
+	 * Returns an object that implements a mapper interface.
+	 * @param string $interface mapper interface name.
+	 * @return object instance of the mapper interface.
+	 * @see TSqlMapManager::getMapper()
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getMapper($interface)
+	{
+		return $this->getSqlMapManager()->getMapper($interface);
+	}
+
+	/**
+	 * Starts a transaction on the database connection.
+	 * @return \Prado\Data\IDataTransaction the transaction.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function beginTransaction()
+	{
+		$connection = $this->getDbConnection();
+		$connection->setActive(true);
+		return $connection->beginTransaction();
+	}
+
+	/**
+	 * Commits the current transaction of the database connection.
+	 * @return bool whether a transaction was active.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function commit()
+	{
+		$transaction = $this->getDbConnection()->getCurrentTransaction();
+		if ($transaction !== null && $transaction->getActive()) {
+			$transaction->commit();
+			return true;
+		}
+		return false;
+	}
+
+	/**
+	 * Rolls back the current transaction of the database connection.
+	 * @return bool whether a transaction was active.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function rollback()
+	{
+		$transaction = $this->getDbConnection()->getCurrentTransaction();
+		if ($transaction !== null && $transaction->getActive()) {
+			$transaction->rollback();
+			return true;
+		}
+		return false;
 	}
 
 	/**

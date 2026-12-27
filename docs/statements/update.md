@@ -65,7 +65,13 @@ Inline parameter tokens embed parameter binding directly in the SQL body. The to
 </update>
 ```
 
-The optional `:DbType` segment controls the PDO parameter type used during binding. The optional `:nullValue` segment specifies a sentinel value that SqlMap treats as SQL `NULL`.
+The optional `:nullValue` segment specifies a value that SqlMap binds as SQL `NULL`. An int or float property value matches it by its string form. The optional `:DbType` segment labels the parameter:
+
+| `dbType` | Binding |
+|---|---|
+| Omitted | The PDO type follows the PHP type of the value. |
+| Begins with `PDO::`, such as `PDO::PARAM_INT` | That PDO type. |
+| Any other value, such as `VARCHAR` | The PDO default type. The label is informational. |
 
 See [Inline Parameters](../mappings/README.md#inline-parameters) for the full token syntax.
 
@@ -120,7 +126,7 @@ Available conditional tags: [`isNull`](../dynamic-sql/README.md#null-checks), [`
 
 A `cacheModel` accumulates `SELECT` results until it is flushed. The [`flushOnExecute`](../configuration/README.md#flushonexecute) element inside a `cacheModel` declaration names statements whose execution causes an immediate cache flush.
 
-Declare `flushOnExecute` in the cache model (in `sqlMapConfig` or a mapping file):
+Declare `flushOnExecute` in the cache model. Place the cache model in the mapping file that defines the named statements, or in a mapping file that loads later. A named statement that is not loaded yet throws `TSqlMapUndefinedException`.
 
 ```xml
 <cacheModel id="AccountCache" implementation="LRU">

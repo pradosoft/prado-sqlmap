@@ -47,7 +47,7 @@ class TCachingStatement extends \Prado\TComponent implements IMappedStatement
 	public function executeQueryForMap($connection, $parameter, $keyProperty, $valueProperty = null, $skip = -1, $max = -1, $delegate = null)
 	{
 		$sql = $this->createCommand($connection, $parameter, $skip, $max);
-		$key = $this->getCacheKey([$sql->getText(), $keyProperty, $valueProperty, $skip, $max]);
+		$key = $this->getCacheKey([$this->getID(), $sql->getText(), $parameter, $keyProperty, $valueProperty, $skip, $max]);
 		$map = $this->getStatement()->getCache()->get($key);
 		if ($map === null) {
 			$map = $this->_mappedStatement->runQueryForMap(
@@ -76,7 +76,7 @@ class TCachingStatement extends \Prado\TComponent implements IMappedStatement
 	public function executeQueryForList($connection, $parameter, $result = null, $skip = -1, $max = -1, $delegate = null)
 	{
 		$sql = $this->createCommand($connection, $parameter, $skip, $max);
-		$key = $this->getCacheKey([$sql->getText(), $parameter, $skip, $max]);
+		$key = $this->getCacheKey([$this->getID(), $sql->getText(), $parameter, $skip, $max]);
 		$list = $this->getStatement()->getCache()->get($key);
 		if ($list === null) {
 			$list = $this->_mappedStatement->runQueryForList(
@@ -91,10 +91,25 @@ class TCachingStatement extends \Prado\TComponent implements IMappedStatement
 		return $list;
 	}
 
+	/**
+	 * Executes the SQL and returns a generator of result objects. A cursor reads
+	 * from the database and does not use the cache.
+	 * @param \Prado\Data\TDbConnection $connection database connection
+	 * @param mixed $parameter The object used to set the parameters in the SQL.
+	 * @param int $skip The number of rows to skip over.
+	 * @param int $max The maximum number of rows to return.
+	 * @return \Generator result objects.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function executeQueryForCursor($connection, $parameter, $skip = -1, $max = -1)
+	{
+		return $this->_mappedStatement->executeQueryForCursor($connection, $parameter, $skip, $max);
+	}
+
 	public function executeQueryForObject($connection, $parameter, $result = null)
 	{
 		$sql = $this->createCommand($connection, $parameter);
-		$key = $this->getCacheKey([$sql->getText(), $parameter]);
+		$key = $this->getCacheKey([$this->getID(), $sql->getText(), $parameter]);
 		$object = $this->getStatement()->getCache()->get($key);
 		if ($object === null) {
 			$object = $this->_mappedStatement->runQueryForObject($connection, $sql, $result);

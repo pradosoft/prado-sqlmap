@@ -30,7 +30,7 @@ use Prado\Prado;
  * TParameterMap ensures each value is passed in the correct order.
  *
  * Parameter Maps can be provided as an external element and inline.
- * The <parameterMap> element accepts two attributes: id (required) and extends (optional).
+ * The <parameterMap> element accepts the attributes id (required), extends (optional), and class (optional, informational).
  *
  * @author Wei Zhuo <weizho[at]gmail[dot]com>
  * @since 3.1
@@ -41,6 +41,7 @@ class TParameterMap extends \Prado\TComponent
 	private $_properties;
 	private $_propertyMap;
 	private $_ID;
+	private $_class;
 
 	/**
 	 * Initialize the properties and property map collections.
@@ -50,6 +51,24 @@ class TParameterMap extends \Prado\TComponent
 		$this->_properties = new TList();
 		$this->_propertyMap = new TMap();
 		parent::__construct();
+	}
+
+	/**
+	 * @return ?string the class name of the parameter object. It is informational.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getClass()
+	{
+		return $this->_class;
+	}
+
+	/**
+	 * @param string $value the class name of the parameter object. It is informational.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setClass($value)
+	{
+		$this->_class = $value;
 	}
 
 	/**
@@ -152,8 +171,12 @@ class TParameterMap extends \Prado\TComponent
 
 		$value = $this->nullifyDefaultValue($property, $value);
 
-		if (($type = $property->getType()) !== null) {
+		if ($value !== null && ($type = $property->getType()) !== null) {
 			$value = $registry->convertToType($type, $value);
+		}
+
+		if (is_float($value) && ($scale = $property->getNumericScale()) !== null) {
+			$value = round($value, $scale);
 		}
 
 		return $value;
@@ -199,7 +222,7 @@ class TParameterMap extends \Prado\TComponent
 
 	/**
 	 * When the actual value matches the {@see NullValue TParameterProperty::setNullValue()},
-	 * set the current value to null.
+	 * set the current value to null. An integer or float value matches by its string form.
 	 * @param TParameterProperty $property parameter property.
 	 * @param mixed $value current property value
 	 * @return mixed null if NullValue matches currrent value.
@@ -207,7 +230,7 @@ class TParameterMap extends \Prado\TComponent
 	protected function nullifyDefaultValue($property, $value)
 	{
 		if (($nullValue = $property->getNullValue()) !== null) {
-			if ($nullValue === $value) {
+			if ($nullValue === $value || ((is_int($value) || is_float($value)) && (string) $nullValue === (string) $value)) {
 				$value = null;
 			}
 		}

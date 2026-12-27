@@ -58,7 +58,7 @@ class TPropertyAccess
 		if (!is_array($object) && !is_object($object)) {
 			return $object;
 		}
-		$properties = explode('.', $path);
+		$properties = self::splitPath($path);
 		foreach ($properties as $prop) {
 			if (is_array($object)) {
 				if (array_key_exists($prop, $object)) {
@@ -101,7 +101,7 @@ class TPropertyAccess
 		if (!is_array($object) && !is_object($object)) {
 			return false;
 		}
-		$properties = explode('.', $path);
+		$properties = self::splitPath($path);
 		foreach ($properties as $prop) {
 			if (is_array($object)) {
 				if (array_key_exists($prop, $object)) {
@@ -121,6 +121,8 @@ class TPropertyAccess
 					$object = $object->{$getter}();
 				} elseif (in_array($prop, array_keys(get_object_vars($object)))) {
 					$object = $object->{$prop};
+				} elseif ($object instanceof \Prado\TComponent && !$object->canGetProperty($prop)) {
+					return false;
 				} elseif (method_exists($object, '__get') && is_callable([$object, '__get'])) {
 					$object = $object->{$prop};
 				} else {
@@ -143,7 +145,7 @@ class TPropertyAccess
 	 */
 	public static function set(&$originalObject, $path, $value)
 	{
-		$properties = explode('.', $path);
+		$properties = self::splitPath($path);
 		$prop = array_pop($properties);
 		if (count($properties) > 0) {
 			$object = self::get($originalObject, implode('.', $properties));
@@ -163,5 +165,23 @@ class TPropertyAccess
 		} else {
 			throw new TInvalidPropertyException('sqlmap_invalid_property_type', $path);
 		}
+	}
+
+	/**
+	 * Splits a property path into its segments.
+	 * A bracketed index is a segment: `orders[0].id` and `orders.0.id` are the
+	 * same path, as are `map['key']` and `map.key`.
+	 * @param string $path property path.
+	 * @return string[] path segments.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected static function splitPath($path)
+	{
+		$path = (string) $path;
+		if (strpos($path, '[') !== false) {
+			$path = preg_replace('/\[\s*[\'"]?([^\]\'"]*)[\'"]?\s*\]/', '.$1', $path);
+			$path = ltrim($path, '.');
+		}
+		return explode('.', $path);
 	}
 }

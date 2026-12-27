@@ -86,7 +86,7 @@ Two kinds of XML files drive SqlMap: a **config file** (`sqlmap.xml`) that wires
 
 ### Config file (`sqlmap.xml`)
 
-The root element is `<sqlMapConfig>`. It accepts three child sections in any order.
+The root element is `<sqlMapConfig>`. The iBATIS form has three child sections, in any order. The [configuration reference](docs/configuration/README.md) lists the other elements.
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -100,8 +100,8 @@ The root element is `<sqlMapConfig>`. It accepts three child sections in any ord
 
     <!-- 2. Custom PHP type handlers -->
     <typeHandlers>
-        <typeHandler class="App\SqlMap\BoolHandler"      dbType="TINYINT"/>
-        <typeHandler class="App\SqlMap\MoneyHandler"     dbType="DECIMAL" type="float"/>
+        <typeHandler class="App\SqlMap\BoolHandler"      type="bool"/>
+        <typeHandler class="App\SqlMap\MoneyHandler"     type="float"/>
     </typeHandlers>
 
     <!-- 3. Map files — paths resolved relative to this config file -->
@@ -117,9 +117,9 @@ The root element is `<sqlMapConfig>`. It accepts three child sections in any ord
 
 | Attribute | Required | Description |
 |---|---|---|
-| `class` | Yes | Fully-qualified PHP class name implementing `TSqlMapTypeHandler` |
-| `dbType` | No | Database column type this handler applies to (e.g. `TINYINT`, `VARCHAR`) |
-| `type` | No | PHP type this handler applies to (e.g. `bool`, `float`) |
+| `class` | Yes | Fully-qualified PHP class name that extends `TSqlMapTypeHandler` |
+| `type` | No | PHP type or class name this handler applies to (e.g. `bool`, `float`). The default is the handler class name. |
+| `dbType` | No | Database column type, stored on the handler. It does not select the handler. |
 
 #### `<sqlMap>` attributes
 
@@ -139,7 +139,7 @@ The root element is `<sqlMapConfig>`. It accepts three child sections in any ord
 
 | Attribute | Description |
 |---|---|
-| `namespace` | Optional prefix for all statement IDs in this file. Cross-file references use `Namespace.StatementId`. |
+| `namespace` | Optional. Qualifies the IDs in this file as `Namespace.ID` when the `useStatementNamespaces` setting is `true` (`<settings><setting name="useStatementNamespaces" value="true"/></settings>` in the config file). The default is `false`: IDs are unqualified and unique across all map files. A reference of the form `Namespace.ID` also resolves to an unqualified ID. |
 
 All top-level elements may appear in any order and any number of times. The `<statements>` element is an optional grouping wrapper with no semantic effect — its children are equivalent to top-level elements.
 
@@ -167,7 +167,7 @@ Declares short names for PHP class names. Used mainly when porting from .NET iBA
 Declares a named cache that `<select>` statements can reference.
 
 ```xml
-<cacheModel id="account-cache" implementation="LRU" readOnly="true" serialize="false">
+<cacheModel id="account-cache" implementation="LRU">
     <flushInterval hours="1" minutes="30" seconds="0"/>
     <flushOnExecute statement="UpdateAccount"/>
     <flushOnExecute statement="DeleteAccount"/>
@@ -179,26 +179,25 @@ Declares a named cache that `<select>` statements can reference.
 
 | Attribute | Default | Description |
 |---|---|---|
-| `id` | — | Unique name for this cache model within the file |
-| `implementation` | — | Cache type: `LRU`, `FIFO`, `MEMORY`, or a fully-qualified class name |
-| `readOnly` | `true` | When `true`, all callers receive the same cached object (no defensive copy). Set `false` to let callers mutate their copy safely. |
-| `serialize` | `false` | Serialize objects before storing. Useful when `readOnly="false"` to guarantee isolation. |
+| `id` | — | Unique name for this cache model |
+| `implementation` | `Basic` | Cache type: `Basic`, `LRU`, `FIFO`, or a name registered with `TSqlMapCacheModel::registerCacheType()` |
+| any other attribute | — | Sets the cache property of that name, as a `<property>` child does. A name the cache lacks, such as `readOnly` or `serialize`, is accepted and ignored. |
 
 #### Cache model child elements
 
 | Element | Attributes | Description |
 |---|---|---|
-| `<flushInterval>` | `hours`, `minutes`, `seconds` | Invalidate the cache on a time interval. All three attributes are optional and additive. |
+| `<flushInterval>` | `hours`, `minutes`, `seconds` | Sets the time after which a cached entry expires. All three attributes are optional and additive. The `Basic` implementation applies it. `LRU` and `FIFO` ignore it. |
 | `<flushOnExecute>` | `statement` | Flush this cache whenever the named statement executes (insert/update/delete). Multiple elements are allowed. |
-| `<property>` | `name`, `value` | Implementation-specific setting. `LRU` and `FIFO` accept `size` (maximum entry count). |
+| `<property>` | `name`, `value` | Sets a property of the cache. `size` sets `CacheSize`, the maximum entry count of `LRU` and `FIFO`. A name the cache lacks is ignored. |
 
 #### Cache implementation types
 
-| Type | Eviction | `size` property |
-|---|---|---|
-| `LRU` | Least-recently-used | Required |
-| `FIFO` | First-in, first-out | Required |
-| `MEMORY` | None (unbounded) | Ignored |
+| Type | Storage | Eviction | `size` property |
+|---|---|---|---|
+| `Basic` | PRADO application cache | By the application cache | Ignored |
+| `LRU` | Memory of the current request | Least-recently-used | Optional, default 100 |
+| `FIFO` | Memory of the current request | First-in, first-out | Optional, default 100 |
 
 ---
 
@@ -212,7 +211,7 @@ Maps result-set columns to PHP object properties or array keys.
     <result property="firstName"    column="account_first_name"/>
     <result property="emailAddress" column="account_email"    nullValue=""/>
     <result property="role"         column="account_role"     type="int"/>
-    <result property="active"       column="account_active"   typeHandler="BoolHandler"/>
+    <result property="active"       column="account_active"   typeHandler="App\SqlMap\BoolHandler"/>
     <result property="lineItems"    column="order_id"         select="GetLineItemsForOrder" lazyLoad="true"/>
     <result property="address"                                resultMapping="address-result"/>
     <discriminator column="doc_type" type="string">
@@ -226,10 +225,10 @@ Maps result-set columns to PHP object properties or array keys.
 
 | Attribute | Description |
 |---|---|
-| `id` | Unique name within the namespace |
+| `id` | Unique result map name |
 | `class` | PHP class name (or alias) to instantiate per row. Use `array` for associative arrays or `string`/`int`/`float` for scalar results. |
 | `extends` | ID of another `<resultMap>` whose `<result>` elements are inherited. Allows sharing a base mapping. |
-| `groupBy` | Property name (or comma-separated list) used to collapse repeated parent rows into one object with a child list. See [GroupBy](#groupby--nested-object-trees). |
+| `groupBy` | Result property name or column name (or comma-separated list) used to collapse repeated parent rows into one object with a child list. A property name resolves to the column of its `<result>`. See [GroupBy](#groupby--nested-object-trees). |
 
 #### `<result>` attributes
 
@@ -237,15 +236,15 @@ Maps result-set columns to PHP object properties or array keys.
 |---|---|
 | `property` | PHP object property or array key to set. Supports dotted paths: `favouriteItem.id` sets `$obj->getFavouriteItem()->setId(...)`. |
 | `column` | Result-set column name to read. Required unless `resultMapping` is used. |
-| `columnIndex` | Zero-based column index. Use instead of `column` for positional reading (faster, but order-sensitive). |
-| `type` | PHP type to coerce the value to: `string`, `int`, `float`, `bool`, `date`, or a class alias. |
-| `dbType` | Database type hint used during result reading. |
-| `nullValue` | Value to substitute when the column is `NULL`. The substituted value is set on the property; the property is not set to `null`. |
-| `typeHandler` | Name of a registered type handler class to use for this column. |
+| `columnIndex` | Column index. Result rows are keyed by column name, so the index selects no value. Use `column`. |
+| `type` | PHP type to coerce the value to: `string`, `int`, `float`, `bool`, an enum class, a `DateTimeInterface` class such as `DateTime`, or a class alias. |
+| `dbType` | Database type. Accepted and stored, with no effect. |
+| `nullValue` | Value to substitute when the column is `NULL`. The substituted value is set on the property. |
+| `typeHandler` | Class name of a type handler, or the `type` of a registered type handler, to use for this column. |
 | `select` | ID of a statement to execute for this property using the column value as the parameter (N+1 / association select). |
-| `column` (multi) | For N+1 selects with multiple key columns: `"FK1=Alias1,FK2=Alias2"`. The alias names are passed as the parameter map to the sub-select. |
+| `column` (multi) | For N+1 selects with multiple key columns: `"Key1=Column1,Key2=Column2"`. The sub-select receives an array that holds each column value under its key. |
 | `resultMapping` | ID of another `<resultMap>` to use for mapping a nested object from the **same joined row** (no extra query). |
-| `lazyLoad` | `true` to defer the sub-select (`select` attribute) until the property is first accessed. Default `false`. |
+| `lazyLoad` | `true` to defer the sub-select (`select` attribute) until the property is first accessed. Requires a property that holds a `TList` and a `listClass` on the sub-select. Default `false`. |
 
 #### `<discriminator>` attributes
 
@@ -270,11 +269,11 @@ Maps named positions in a `?`-placeholder statement to object properties.
 
 ```xml
 <parameterMap id="account-insert-params" class="App\Model\Account" extends="base-params">
-    <parameter property="firstName"    dbType="VARCHAR"/>
-    <parameter property="lastName"     dbType="VARCHAR"/>
-    <parameter property="emailAddress" dbType="VARCHAR"  nullValue="no_email@provided.com"/>
-    <parameter property="active"       dbType="TINYINT"  type="bool"   typeHandler="BoolHandler"/>
-    <parameter property="id"           dbType="INTEGER"/>
+    <parameter property="firstName"    dbType="PDO::PARAM_STR"/>
+    <parameter property="lastName"     dbType="PDO::PARAM_STR"/>
+    <parameter property="emailAddress" dbType="PDO::PARAM_STR"  nullValue="no_email@provided.com"/>
+    <parameter property="active"       dbType="PDO::PARAM_INT"  typeHandler="App\SqlMap\BoolHandler"/>
+    <parameter property="id"           dbType="PDO::PARAM_INT"/>
 </parameterMap>
 ```
 
@@ -282,7 +281,7 @@ Maps named positions in a `?`-placeholder statement to object properties.
 
 | Attribute | Description |
 |---|---|
-| `id` | Unique name within the namespace |
+| `id` | Unique parameter map name |
 | `class` | Expected PHP class of the parameter object (informational; not enforced) |
 | `extends` | ID of another `<parameterMap>` whose `<parameter>` elements are prepended |
 
@@ -291,12 +290,12 @@ Maps named positions in a `?`-placeholder statement to object properties.
 | Attribute | Description |
 |---|---|
 | `property` | Property name on the parameter object. Supports dotted paths: `account.id`. |
-| `column` | Column name hint (used for stored-procedure output mapping) |
-| `dbType` | Database type to bind as (e.g. `VARCHAR`, `INTEGER`, `TINYINT`) |
+| `column` | Column name. Accepted and stored, with no effect. |
+| `dbType` | PDO parameter type constant to bind with (e.g. `PDO::PARAM_INT`, `PDO::PARAM_STR`). Any other value binds with the PDO default type. Without `dbType` the PDO type follows the PHP type of the value. |
 | `type` | PHP type to coerce the property value to before binding |
-| `nullValue` | If the property equals this value, bind `NULL` to the parameter instead |
-| `typeHandler` | Name of a registered type handler to convert the value |
-| `mode` | `IN` (default), `OUT`, or `INOUT` — for stored-procedure output parameters |
+| `nullValue` | If the property equals this value, bind `NULL` to the parameter instead. An int or float value matches by its string form. |
+| `typeHandler` | Class name of a type handler, or the `type` of a registered type handler, to convert the value |
+| `mode` | `IN`, `OUT`, or `INOUT`. Accepted and stored. Every parameter binds as an input. |
 
 ---
 
@@ -308,13 +307,13 @@ Six element types declare SQL statements. All share a common set of attributes; 
 
 | Attribute | Description |
 |---|---|
-| `id` | Unique statement ID within the namespace |
-| `parameterClass` | PHP class (or alias) of the parameter. Shortcuts: `int`, `string`, `array`, `list`, `map`, `Hashtable`. |
+| `id` | Unique statement ID |
+| `parameterClass` | PHP class (or alias) of the parameter, such as `int`, `string`, or `array`. Informational; not enforced. |
 | `parameterMap` | ID of a `<parameterMap>` for `?`-placeholder binding. Mutually exclusive with `parameterClass` inline parameters. |
 | `resultClass` | PHP class to instantiate per row without a `<resultMap>`. Alias columns in the SQL to match property names. |
 | `resultMap` | ID of a `<resultMap>` for explicit column-to-property mapping |
-| `listClass` | PHP collection class to populate (default `TList`). Any class with an `add($item)` method works. |
-| `cacheModel` | ID of a `<cacheModel>` to cache results (select statements only) |
+| `listClass` | PHP collection class to populate. The class implements `ArrayAccess`, as `TList` does. The default is a PHP array. |
+| `cacheModel` | ID of a `<cacheModel>`. A select statement caches its results in it. An insert, update, or delete statement flushes it. |
 | `extends` | ID of another statement whose SQL is prepended to this one. The child adds clauses (e.g. `WHERE`, `ORDER BY`). |
 
 #### `<select>`
@@ -386,11 +385,11 @@ Generic statement element — accepts any SQL and any result type. Use when the 
 
 #### `<procedure>`
 
-Calls a stored procedure. Requires a `<parameterMap>` for parameter binding. `OUT` and `INOUT` parameters are written back to the parameter object after execution.
+Calls a stored procedure. A `<procedure>` loads as a `<statement>`. The body is the call syntax of the database. Every parameter binds as an input. Output parameters are not read back.
 
 ```xml
-<procedure id="SwapEmailAddresses" parameterMap="swap-params">
-    ps_swap_email_address
+<procedure id="SwapEmailAddresses" parameterClass="array">
+    CALL ps_swap_email_address(#first#, #second#)
 </procedure>
 ```
 
@@ -420,15 +419,15 @@ WHERE account_id = #id#
 An inline parameter may carry modifiers separated by commas:
 
 ```sql
-WHERE email = #emailAddress, dbType=VARCHAR, nullValue=no_email@provided.com#
+WHERE email = #emailAddress, dbType=PDO::PARAM_STR, nullValue=no_email@provided.com#
 ```
 
 | Modifier | Description |
 |---|---|
-| `dbType=X` | PDO type hint for binding |
+| `dbType=X` | PDO parameter type constant for binding, such as `PDO::PARAM_STR` |
 | `type=X` | PHP type to coerce the value to before binding |
 | `nullValue=X` | Bind `NULL` when the property equals this value |
-| `typeHandler=X` | Registered type handler class name to convert the value |
+| `typeHandler=X` | Class name of a type handler, or the `type` of a registered type handler, to convert the value |
 
 For a list or array parameter, use `#[]#` (positional) or `#propertyName[]#` (named) inside `<iterate>`.
 
@@ -458,7 +457,7 @@ Wrap SQL containing `<`, `>`, or `&` in a CDATA section to prevent XML parsing e
 
 ### `extends` — statement inheritance
 
-A statement may extend another statement in the same namespace. The child's SQL is appended to the parent's SQL.
+A statement may extend another statement in the same map file. The child's SQL is appended to the parent's SQL.
 
 ```xml
 <select id="GetAllAccounts" resultMap="account-result">
@@ -532,14 +531,14 @@ All conditional tags share these attributes:
 |---|---|
 | `<isNull>` | Property is `null` |
 | `<isNotNull>` | Property is not `null` |
-| `<isEmpty>` | Property is `null`, empty string, or empty collection |
+| `<isEmpty>` | Property is `null`, empty string, numeric zero, or empty collection |
 | `<isNotEmpty>` | Property is not `null` and not empty |
 | `<isEqual>` | Property equals `compareValue` |
 | `<isNotEqual>` | Property does not equal `compareValue` |
-| `<isGreaterThan>` | Property is greater than `compareValue` (numeric) |
-| `<isGreaterEqual>` | Property is greater than or equal to `compareValue` (numeric) |
-| `<isLessThan>` | Property is less than `compareValue` (numeric) |
-| `<isLessEqual>` | Property is less than or equal to `compareValue` (numeric) |
+| `<isGreaterThan>` | Property is greater than `compareValue` |
+| `<isGreaterEqual>` | Property is greater than or equal to `compareValue` |
+| `<isLessThan>` | Property is less than `compareValue` |
+| `<isLessEqual>` | Property is less than or equal to `compareValue` |
 | `<isParameterPresent>` | A parameter was passed (not `null`) |
 | `<isPropertyAvailable>` | The named property exists on the parameter object |
 
@@ -581,22 +580,22 @@ Use `select` on a `<result>` to load an associated object or collection with a s
             select="GetLineItemsForOrder" lazyLoad="true"/>
 </resultMap>
 
-<select id="GetLineItemsForOrder" parameterClass="int" resultMap="line-item-result">
+<select id="GetLineItemsForOrder" parameterClass="int" resultMap="line-item-result" listClass="TList">
     SELECT * FROM line_items WHERE order_id = #value#
 </select>
 ```
 
-When the association requires multiple key columns, list them as `"ColumnName=ParameterAlias"` pairs:
+When the association requires multiple key columns, list them as `"ParameterKey=ColumnName"` pairs:
 
 ```xml
 <result property="item"
-        column="order_id=Order_ID,fav_item_id=LineItem_ID"
+        column="Order_ID=order_id,LineItem_ID=fav_item_id"
         select="GetSpecificLineItem"/>
 ```
 
-The sub-select receives a parameter map with keys `Order_ID` and `LineItem_ID`.
+The sub-select receives an array with keys `Order_ID` and `LineItem_ID`. Their values come from the columns `order_id` and `fav_item_id`.
 
-Set `lazyLoad="true"` to defer the sub-select until the property is first accessed. The property is then a `TLazyLoadList` proxy.
+Set `lazyLoad="true"` to defer the sub-select until the property is first accessed. Lazy loading requires a property that holds a `TList` and a `listClass` on the sub-select. The property then holds a `TObjectProxy` that loads the list on first use.
 
 ---
 
@@ -616,7 +615,7 @@ Use `resultMapping` on a `<result>` to map a nested object from columns already 
 </resultMap>
 ```
 
-Alternatively, use dotted property paths in `<result property="...">` to write directly into nested objects without a separate result map:
+Alternatively, use dotted property paths in `<result property="...">` to write directly into nested objects without a separate result map. The class creates the nested object before the mapping runs, such as in its constructor:
 
 ```xml
 <resultMap id="order-result" class="App\Model\Order">
@@ -631,7 +630,7 @@ Alternatively, use dotted property paths in `<result property="...">` to write d
 
 ### GroupBy — nested object trees
 
-`groupBy` collapses repeated parent rows from a JOIN into a single parent instance with a list child property. The value is the parent result property (or comma-separated list of properties) that identifies a unique parent row.
+`groupBy` collapses repeated parent rows from a JOIN into a single parent instance with a list child property. The value is the parent result property (or comma-separated list of properties) that identifies a unique parent row. A column name is also accepted. The list child property holds an array or a `TList` before the mapping runs.
 
 ```xml
 <resultMap id="account-with-orders" class="App\Model\Account" groupBy="id">
@@ -642,7 +641,7 @@ Alternatively, use dotted property paths in `<result property="...">` to write d
 
 <resultMap id="order-result" class="App\Model\Order">
     <result property="id"   column="order_id"/>
-    <result property="date" column="order_date" type="date"/>
+    <result property="date" column="order_date" type="DateTime"/>
 </resultMap>
 
 <select id="GetAccountWithOrders" resultMap="account-with-orders">
@@ -700,7 +699,7 @@ $account = $sqlmap->queryForObject('GetAccount', $id);
 // Single object into a pre-created instance
 $account = $sqlmap->queryForObject('GetAccount', $id, new Account());
 
-// List (TList)
+// List (PHP array, or an instance of the statement's listClass)
 $accounts = $sqlmap->queryForList('GetAllAccounts');
 
 // List with offset/limit
@@ -716,11 +715,13 @@ $map = $sqlmap->queryForMap('GetAllAccounts', null, 'id');
 // Map keyed by one property, values from another
 $map = $sqlmap->queryForMap('GetAllAccounts', null, 'id', 'emailAddress');
 
-// Row delegate — callback fired per row; use to build custom collections
-$sqlmap->queryWithRowDelegate(
+// Row delegate — callback fired per row; use to build custom collections.
+// $statement is the mapped statement; $param is a TResultSetListItemParameter.
+$accounts = $sqlmap->queryWithRowDelegate(
     'GetAllAccounts',
-    function ($sqlmap, $object, &$list) {
-        $list[] = $object;
+    function ($statement, $param) {
+        $list = &$param->getList();
+        $list[] = $param->getResult();
     }
 );
 ```
@@ -752,6 +753,8 @@ A type handler controls how a PHP value is converted to and from a database colu
 Implement `TSqlMapTypeHandler`:
 
 ```php
+namespace App\SqlMap;
+
 use Prado\Data\SqlMap\DataMapper\TSqlMapTypeHandler;
 
 class BoolHandler extends TSqlMapTypeHandler
@@ -765,16 +768,20 @@ class BoolHandler extends TSqlMapTypeHandler
 Register in PHP:
 
 ```php
-$sqlmap->registerTypeHandler(new BoolHandler());
+$handler = new \App\SqlMap\BoolHandler();
+$handler->setType('bool');
+$sqlmap->registerTypeHandler($handler);
 ```
 
 Or in `sqlmap.xml`:
 
 ```xml
 <typeHandlers>
-    <typeHandler class="App\SqlMap\BoolHandler" dbType="TINYINT"/>
+    <typeHandler class="App\SqlMap\BoolHandler" type="bool"/>
 </typeHandlers>
 ```
+
+A registered handler converts each result and parameter whose `type` equals the handler type. The handler type defaults to the handler class name. A `typeHandler` attribute names a handler by its class name or by its registered type.
 
 ## Development
 
@@ -791,11 +798,11 @@ composer install
 | `composer fix` | Apply cs-fixer style fixes to `src/` |
 | `composer stan` | PHPStan static analysis |
 | `composer test` | PHPUnit unit suite (no database required) |
-| `composer unittest` | Alias for `composer test` |
+| `composer unittest` | Unit + SQLite, MySQL, PostgreSQL, and Firebird in one PHPUnit run |
 | `composer dbtest` | Unit + SQLite, MySQL, PostgreSQL, and Firebird in one PHPUnit run |
-| `composer fulltest` | Pre-commit check: `php -l` + cs-fixer dry-run + phpstan + unit tests |
+| `composer fulltest` | Pre-commit check: `php -l` + cs-fixer fix + phpstan + unit tests |
 
-Run `composer fix` before `composer fulltest` when the style check fails — `fulltest` runs cs-fixer in dry-run (check-only) mode.
+`composer fulltest` applies the cs-fixer style fixes to `src/` as its second step.
 
 ### Running a single driver suite
 
@@ -818,7 +825,7 @@ vendor/bin/phpunit --testsuite db-sqlite --filter testQueryForObject
 
 ### Database test setup
 
-Each driver suite reads its connection from `tests/unit/Data/SqlMap/common.php`. Set the DSN, username, and password for your driver in the matching `*BaseTestConfig` class. SQLite requires no setup — it uses the bundled database files in `tests/unit/Data/SqlMap/sqlite/`.
+Each driver suite reads its connection from its `*BaseTestConfig` class. `SQLiteBaseTestConfig` is in `tests/unit/Data/SqlMap/common.php`. The class of every other driver is in `tests/unit/Data/SqlMap/DbSpecific/<Driver>/<Driver>BaseTestConfig.php`. Set the DSN, username, and password for your driver in the matching class. SQLite requires no setup — it uses the bundled database files in `tests/unit/Data/SqlMap/sqlite/`.
 
 The schema init scripts for each driver are in `tests/unit/Data/SqlMap/scripts/`.
 
@@ -827,14 +834,14 @@ The schema init scripts for each driver are in `tests/unit/Data/SqlMap/scripts/`
 Run `composer fulltest` — all four steps must pass before committing:
 
 1. `find src -name '*.php' | xargs php -l` — syntax check
-2. `vendor/bin/php-cs-fixer fix --dry-run src/` — style check
+2. `vendor/bin/php-cs-fixer fix src/` — style fix
 3. `vendor/bin/phpstan analyse --memory-limit=512M` — static analysis
 4. `vendor/bin/phpunit --testsuite unit` — unit tests
 
 ### Adding a new database driver
 
-1. Add a `<Driver>BaseTestConfig` class to `tests/unit/Data/SqlMap/common.php` following the existing pattern (`getConnection()`, `getSqlMapConfigFile()`, `getScriptDir()`, `getScriptRunner()`, `hasFeature()`).
-2. Create `tests/unit/Data/SqlMap/DbSpecific/<Driver>/`.
+1. Create `tests/unit/Data/SqlMap/DbSpecific/<Driver>/`.
+2. Add a `<Driver>BaseTestConfig` class in `tests/unit/Data/SqlMap/DbSpecific/<Driver>/<Driver>BaseTestConfig.php` following the existing pattern (`getConnection()`, `getSqlMapConfigFile()`, `getScriptDir()`, `getScriptRunner()`, `hasFeature()`). Require the file at the end of `tests/unit/Data/SqlMap/common.php`.
 3. For each abstract base class in `tests/unit/Data/SqlMap/`, create a concrete wrapper:
    ```php
    <?php
@@ -850,7 +857,7 @@ Run `composer fulltest` — all four steps must pass before committing:
 
 ### Adding a new DB-dependent test method
 
-Add the `abstract` test method to the relevant base class in `tests/unit/Data/SqlMap/` (e.g., `StatementTest.php`). All driver wrappers under `DbSpecific/` inherit it automatically.
+Add the test method to the relevant abstract base class in `tests/unit/Data/SqlMap/` (e.g., `StatementTest.php`). All driver wrappers under `DbSpecific/` inherit it automatically.
 
 ## Architecture
 
@@ -877,12 +884,20 @@ src/Data/SqlMap/
 │   ├── TSqlMapCache.php / TSqlMapPagedList.php
 │   ├── TPropertyAccess.php / TObjectProxy.php / TLazyLoadList.php
 │   └── T*Exception.php
+├── Mapper/                         — MyBatis mapper interfaces
+│   ├── TMapperProxy.php
+│   └── TMapperStatement.php / TMapperSelect.php / TMapperInsert.php / …
+├── Scripting/                      — MyBatis and iBATIS dynamic SQL
+│   ├── TXmlScriptBuilder.php
+│   ├── T*SqlNode.php
+│   ├── TDynamicContext.php
+│   └── TExpressionParser.php / TExpressionEvaluator.php
 └── Statements/                     — statement execution engine
     ├── TMappedStatement.php
     ├── TSelectMappedStatement.php / TInsertMappedStatement.php / …
     ├── TCachingStatement.php
     ├── TPreparedCommand.php / TPreparedStatement.php / TPreparedStatementFactory.php
-    ├── TSimpleDynamicSql.php / TStaticSql.php
+    ├── TSimpleDynamicSql.php / TStaticSql.php / TDynamicSql.php
     ├── TSqlMapObjectCollectionTree.php
     └── TPostSelectBinding.php / TResultSet*.php
 ```
@@ -892,7 +907,7 @@ src/Data/SqlMap/
 `TSqlMapGateway::queryForObject($id, $param)`
 → `TSqlMapManager::getMappedStatement($id)`
 → `TMappedStatement::executeQueryForObject($conn, $param)`
-→ `TPreparedCommand::create($conn, $statement, $param)`
+→ `TPreparedCommand::create($manager, $conn, $statement, $param)`
 → PDO execute
 → result row
 → `TResultMap` property mapping
@@ -904,7 +919,7 @@ Clinton Begin started iBATIS in 2001, and its SQL Maps component (2002) mapped S
 
 ## Versioning
 
-The package has its own version line, starting at 1.0.0, independent of the PRADO framework version. The first release pairs with PRADO 4.4, the release that removes SqlMap from the framework. Point releases stay backward compatible. Changes are listed in the [changelog](CHANGELOG.md). The version is available at runtime as `TSqlMapManager::VERSION`, and `TSqlMapManager::getVersion()` reports the version that built a manager instance.
+The package has its own version line, starting at 1.0.0, independent of the PRADO framework version. Version 2.0 adds the [MyBatis 3 formats and features](docs/mybatis.md): dynamic SQL, mapper interfaces, nested result maps, and the `SqlSession` methods. The first release pairs with PRADO 4.4, the release that removes SqlMap from the framework. Point releases stay backward compatible. Changes are listed in the [changelog](CHANGELOG.md). The version is available at runtime as `TSqlMapManager::VERSION`, and `TSqlMapManager::getVersion()` reports the version that built a manager instance.
 
 ## License
 

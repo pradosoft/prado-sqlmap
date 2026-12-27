@@ -14,7 +14,7 @@ A `<delete>` element maps a SQL `DELETE` statement to a named identifier. It acc
 </delete>
 ```
 
-The body is the SQL text to execute. [Inline parameters](../dynamic-sql/inline-parameters.md) (`#property#`) and [dynamic SQL](../dynamic-sql/README.md) blocks are both supported.
+The body is the SQL text to execute. [Inline parameters](../mappings/inline-parameters.md) (`#property#`) and [dynamic SQL](../dynamic-sql/README.md) blocks are both supported.
 
 ---
 
@@ -48,7 +48,7 @@ Retrieve the gateway from the configured [`TSqlMapConfig`](../../src/Data/SqlMap
 
 ```php
 /** @var \Prado\Data\SqlMap\TSqlMapGateway $gateway */
-$gateway = $this->getModule('sqlmap')->getClient();
+$gateway = $this->getApplication()->getModule('sqlmap')->getClient();
 $rowsAffected = $gateway->delete('deleteAccount', $account);
 ```
 
@@ -131,4 +131,4 @@ Any [`<cacheModel>`](../configuration/cacheModel.md) that lists this statement's
 - [update](update.md) — same parameter model and cache-invalidation behavior as `delete`.
 - [parameterMap](../mappings/parameterMap.md) — explicit parameter binding with type, `dbType`, and `nullValue` control.
 - [cacheModel](../configuration/cacheModel.md) — cache configuration and `<flushOnExecute>` invalidation rules.
-- [inline parameters](../dynamic-sql/inline-parameters.md) — `#property#` and `#property:dbType:nullValue#` syntax used in statement bodies.
+- [inline parameters](../mappings/inline-parameters.md) — `#property#` and `#property:dbType:nullValue#` syntax used in statement bodies.

@@ -70,3 +70,33 @@ sqlmap_must_enable_custom_paging		= TSqlMapPagedList always uses custom paging; 
 sqlmap_property_must_be_list			= A grouped result property must be an array or TList to hold child objects.
 sqlmap_use_set_to_store_cache			= Use set() to store items in the SQLMap cache; add() is not supported.
 sqlmap_limit_offset_unsupported			= Command builder ''{0}'' cannot apply a limit or offset; SqlMap needs an SQL command builder.
+
+# TSqlMapManager.php (2.0)
+sqlmap_ambiguous_name					= The name ''{0}'' is ambiguous: it matches ''{1}'' and ''{2}''. Use the name with its namespace.
+sqlmap_unknown_setting					= Unknown SQLMap setting ''{0}''.
+
+# TSqlMapXmlConfiguration.php, TSqlMapXmlMappingConfiguration.php (2.0)
+sqlmap_sql_fragment_id_required			= A <sql> element in file ''{0}'' has no 'id' attribute.
+sqlmap_unable_to_find_sql_fragment		= Unable to find the <sql> fragment ''{0}'' for an <include> element in file ''{1}''.
+sqlmap_sql_fragment_cycle				= The <sql> fragment ''{0}'' includes itself in file ''{1}''.
+sqlmap_cache_requires_namespace			= The <cache> element in file ''{0}'' requires a <mapper> root element with a 'namespace' attribute.
+sqlmap_datasource_dsn_required			= The <dataSource> element in file ''{0}'' requires a 'dsn' property.
+sqlmap_mapper_interface_required		= The mapper ''{0}'' is not an interface.
+sqlmap_mapper_static_method				= The mapper interface ''{0}'' declares the static method ''{1}''. A mapper method must not be static.
+sqlmap_mapper_invalid_sql				= A statement attribute of the mapper interface ''{0}'' is not well-formed XML.
+
+# Scripting (2.0)
+sqlmap_unknown_dynamic_element			= Unknown element <{0}> in file ''{1}'' near ''{2}''.
+sqlmap_dynamic_element_attribute_required	= Missing attribute ''{0}'' of element <{1}> in file ''{2}'' near ''{3}''.
+sqlmap_expression_syntax				= Syntax error in expression ''{0}'' at offset {1}: {2}.
+sqlmap_expression_invalid_node			= Invalid expression node ''{0}''.
+sqlmap_expression_undefined_property	= The property ''{0}'' is undefined for a value of type ''{1}''.
+sqlmap_expression_undefined_method		= The method ''{0}'' is undefined for a value of type ''{1}''.
+sqlmap_expression_undefined_static		= The class ''{0}'' has no constant, enum case, static property, or static method named ''{1}''.
+sqlmap_expression_not_iterable			= Expected an array or Traversable collection, found a value of type ''{0}''.
+sqlmap_expression_not_numeric			= Expected a number, found a value of type ''{0}''.
+sqlmap_expression_not_string			= Unable to convert a value of type ''{0}'' to text.
+sqlmap_foreach_collection_null			= The collection expression ''{0}'' of a <foreach> element is null.
+
+# TSqlMapGateway.php (2.0)
+sqlmap_too_many_results					= Statement ''{0}'' returned {1} results for selectOne(); expected one result or none.

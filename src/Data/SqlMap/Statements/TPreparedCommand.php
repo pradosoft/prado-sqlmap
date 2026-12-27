@@ -56,9 +56,22 @@ class TPreparedCommand
 		$registry = $manager->getTypeHandlers();
 		if ($properties) {
 			$driverName = $command->getConnection()->getDriverName();
+			$parameterMap = $prepared->getParameterMap() ?? $statement->parameterMap();
+			$bindings = $prepared->getBindings();
 			for ($i = 0, $k = $properties->getCount(); $i < $k; $i++) {
-				$property = $statement->parameterMap()->getProperty($i);
-				$value = $statement->parameterMap()->getPropertyValue($registry, $property, $parameterObject);
+				$property = $parameterMap->getProperty($i);
+				$source = $parameterObject;
+				if ($bindings && array_key_exists(preg_split('/[.\[]/', (string) $property->getProperty(), 2)[0], $bindings)) {
+					$source = $bindings;
+				}
+				$value = $parameterMap->getPropertyValue($registry, $property, $source);
+				if ($value instanceof \BackedEnum) {
+					$value = $value->value;
+				} elseif ($value instanceof \UnitEnum) {
+					$value = $value->name;
+				} elseif ($value instanceof \DateTimeInterface) {
+					$value = $value->format('Y-m-d H:i:s');
+				}
 				if (is_bool($value) && $driverName === 'firebird') {
 					// pdo_firebird binds a PHP bool only to a BOOLEAN column; integer flag columns take 0 or 1.
 					$value = (int) $value;

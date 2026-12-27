@@ -5,6 +5,8 @@
 	  <!-- Pure unit tests — no database required -->
 	  <directory suffix="Test.php">./tests/unit/Data/SqlMap/Configuration</directory>
 	  <directory suffix="Test.php">./tests/unit/Data/SqlMap/DataMapper</directory>
+	  <directory suffix="Test.php">./tests/unit/Data/SqlMap/Mapper</directory>
+	  <directory suffix="Test.php">./tests/unit/Data/SqlMap/Scripting</directory>
 	  <directory suffix="Test.php">./tests/unit/Data/SqlMap/Statements</directory>
 	  <file>./tests/unit/Data/SqlMap/SqlMapCacheTest.php</file>
 	  <file>./tests/unit/Data/SqlMap/SqlMapSleepTest.php</file>

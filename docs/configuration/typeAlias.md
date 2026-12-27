@@ -14,7 +14,7 @@ In a config file (`sqlMapConfig`):
 </sqlMapConfig>
 ```
 
-In a mapping file (`sqlMap` root element, inside an `alias` block):
+In a mapping file (`sqlMap` root element). The `alias` wrapper is optional:
 
 ```xml
 <sqlMap namespace="Account">
@@ -28,31 +28,32 @@ In a mapping file (`sqlMap` root element, inside an `alias` block):
 
 | Attribute | Required | Description |
 |-----------|----------|-------------|
-| `alias`   | yes      | Short name used in mapping attributes. Case-insensitive when resolved. |
+| `alias`   | no       | Short name used in mapping attributes. Case-insensitive when resolved. Defaults to the class name without its namespace. |
 | `type`    | yes      | Fully-qualified PHP class name (FQN) that the alias resolves to. |
 
 ## Built-in Aliases
 
-The SqlMap engine pre-registers the following aliases. User-defined aliases may not shadow these names.
+Every manager defines the following aliases. A user-defined alias of the same name takes precedence.
 
 | Alias(es)            | Resolved type  |
 |----------------------|----------------|
-| `array`, `Hashtable` | PHP `array`    |
-| `TList`              | [`Prado\Collections\TList`](https://github.com/pradosoft/prado) |
-| `TMap`               | [`Prado\Collections\TMap`](https://github.com/pradosoft/prado)  |
-| `string`             | `string`       |
-| `int`, `integer`     | `int`          |
-| `float`              | `float`        |
-| `bool`, `boolean`    | `bool`         |
-| `object`             | `object`       |
+| `map`, `hashmap`, `hashtable`, `list`, `arraylist`, `collection` | `array` |
+| `long`, `short`, `byte` | `integer`   |
+| `object`             | `stdClass`     |
+
+The type names `string`, `int`, `integer`, `float`, `double`, `decimal`, `bool`, `boolean`, and `array` are PHP types and need no alias.
 
 ## Scope
 
-**Global scope** — aliases declared under `<sqlMapConfig>` are available to every mapping file loaded by that configuration. Use this for shared domain classes referenced across multiple mapping files.
+An alias is global to the manager. Every mapping file reads an alias that the config file or any mapping file declares.
 
-**Local scope** — aliases declared inside an `<alias>` block within a `<sqlMap>` mapping file are visible only within that file. Local aliases do not leak to other mapping files.
+| Condition | Result |
+|---|---|
+| Alias declared in the config file | Available to every mapping file. |
+| Alias declared in a mapping file | Available to every mapping file. |
+| Same alias declared more than once | The last declaration loaded applies to every file. |
 
-When the same alias name appears in both scopes, the local declaration takes precedence within that mapping file.
+The config file loads first. Mapping files load in the order the config file lists them.
 
 ## Example
 
@@ -98,6 +99,6 @@ Define an alias for a domain class globally, then use it in a mapping file.
 
 ## See also
 
-- [sqlMapConfig](sqlMapConfig.md) — top-level configuration file and global alias registration
+- [sqlMapConfig](README.md) — top-level configuration file and global alias registration
 - [typeHandler](typeHandler.md) — register custom type-conversion handlers
 - [resultMap](../mappings/resultMap.md) — map result columns to object properties using class aliases

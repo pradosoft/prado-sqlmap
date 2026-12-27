@@ -16,7 +16,7 @@ This page covers registering prado-sqlmap as a PRADO application module, bootstr
 |---|---|---|---|
 | `id` | string | yes | Module identifier used to retrieve the module in PHP. |
 | `ConnectionID` | string | no | ID of an existing `TDataSourceConfig` module whose connection this module reuses. Declare that module before this one. |
-| `ConfigFile` | string | yes | Path to the SqlMap XML config file. Accepts a PRADO namespace (e.g. `Application.Config.sqlmap`) or an absolute filesystem path. The file extension must be `.xml`. |
+| `ConfigFile` | string | yes | Path to the SqlMap XML config file. Accepts the path of an existing file, or a PRADO namespace (e.g. `Application.Config.sqlmap`). The namespace form names a file with the `.xml` extension. |
 | `EnableCache` | bool | no (default `false`) | When `true`, the parsed [`TSqlMapManager`](#tsqlmapmanager) is stored in the application cache. See [Caching the parsed manager](#caching-the-parsed-manager). |
 
 ### Example — shared connection module
@@ -104,7 +104,7 @@ When `ConnectionID` is set and the manager is loaded from cache, `TSqlMapConfig`
 |---|---|---|
 | `configureXml` | `configureXml(string $file): void` | Parses a SqlMap XML config file and registers all statements, result maps, parameter maps, and cache models into this manager. |
 | `getSqlmapGateway` | `getSqlmapGateway(): TSqlMapGateway` | Returns (creating once) the [`TSqlMapGateway`](#tsqlmapgateway) bound to this manager. |
-| `getTypeHandlers` | `getTypeHandlers(): TSqlMapTypeHandlerRegistry` | Returns the type-handler registry. Use it to register custom [`TSqlMapTypeHandler`](mappings/typeHandler.md) implementations. |
+| `getTypeHandlers` | `getTypeHandlers(): TSqlMapTypeHandlerRegistry` | Returns the type-handler registry. Use it to register custom [`TSqlMapTypeHandler`](configuration/typeHandler.md) implementations. |
 | `getDbConnection` | `getDbConnection(): TDbConnection` | Returns the active database connection. |
 | `setDbConnection` | `setDbConnection(TDbConnection $conn): void` | Replaces the database connection (used by `TSqlMapConfig` after a cache hit). |
 | `flushCacheModels` | `flushCacheModels(): void` | Flushes all statement-level cache models registered with this manager. |
@@ -131,14 +131,14 @@ $sqlmap = $manager->getSqlmapGateway();
 
 | Method | Signature | Returns | Description |
 |---|---|---|---|
-| `queryForObject` | `queryForObject(string $statementName, mixed $parameter = null, mixed $result = null): object\|null` | Single mapped object or `null` | Executes a `SELECT` and maps the first row to an object. Pass an existing object as `$result` to populate it in place. |
-| `queryForList` | `queryForList(string $statementName, mixed $parameter = null, TList $result = null, int $skip = -1, int $max = -1): TList` | `TList` | Executes a `SELECT` and maps all rows to a list. `$skip` and `$max` limit the result window. |
-| `queryWithRowDelegate` | `queryWithRowDelegate(string $statementName, callable $delegate, mixed $parameter = null, TList $result = null, int $skip = -1, int $max = -1): TList` | `TList` | Same as `queryForList` but calls `$delegate($list, $object, $index)` for each row, giving the caller control over accumulation. |
+| `queryForObject` | `queryForObject(string $statementName, mixed $parameter = null, mixed $result = null): object\|null` | Single mapped object or `null` | Executes a `SELECT` and maps its row to an object. A statement that returns several rows yields the object of the last row. Pass an existing object as `$result` to populate it in place. |
+| `queryForList` | `queryForList(string $statementName, mixed $parameter = null, ?\ArrayAccess $result = null, int $skip = -1, int $max = -1): array\|\ArrayAccess` | `array`, or the `$result` or `listClass` object | Executes a `SELECT` and maps all rows to a list. `$skip` and `$max` limit the result window in the SQL. |
+| `queryWithRowDelegate` | `queryWithRowDelegate(string $statementName, callable $delegate, mixed $parameter = null, ?\ArrayAccess $result = null, int $skip = -1, int $max = -1): array\|\ArrayAccess` | `array`, or the `$result` or `listClass` object | Same as `queryForList` but calls `$delegate($mappedStatement, $param)` for each row. `$param` is a `TResultSetListItemParameter` with `getResult()`, `getParameter()`, and `getList()`. The delegate adds the row to the list. |
 | `queryForPagedList` | `queryForPagedList(string $statementName, mixed $parameter = null, int $pageSize = 10, int $page = 0): TPagedList` | `TPagedList` | Returns a paginated list that fetches pages on demand. |
 | `queryForPagedListWithRowDelegate` | `queryForPagedListWithRowDelegate(string $statementName, callable $delegate, mixed $parameter = null, int $pageSize = 10, int $page = 0): TPagedList` | `TPagedList` | Same as `queryForPagedList` with per-row delegate. |
-| `queryForMap` | `queryForMap(string $statementName, mixed $parameter = null, string $keyProperty = null, string $valueProperty = null, int $skip = -1, int $max = -1): TMap` | `TMap` | Returns rows as a map keyed by `$keyProperty`. When `$valueProperty` is `null`, the full result object is the map value. |
-| `queryForMapWithRowDelegate` | `queryForMapWithRowDelegate(string $statementName, callable $delegate, mixed $parameter = null, string $keyProperty = null, string $valueProperty = null, int $skip = -1, int $max = -1): TMap` | `TMap` | Same as `queryForMap` with per-row delegate. |
-| `insert` | `insert(string $statementName, mixed $parameter = null): mixed` | Generated primary key or `null` | Executes an `INSERT`. Returns the value produced by the statement's `selectKey` element, or the last-insert-id from PDO when no `selectKey` is defined. |
+| `queryForMap` | `queryForMap(string $statementName, mixed $parameter = null, string $keyProperty = null, string $valueProperty = null, int $skip = -1, int $max = -1): array` | `array` | Returns rows as an array keyed by `$keyProperty`. When `$valueProperty` is `null`, the full result object is the value. |
+| `queryForMapWithRowDelegate` | `queryForMapWithRowDelegate(string $statementName, callable $delegate, mixed $parameter = null, string $keyProperty = null, string $valueProperty = null, int $skip = -1, int $max = -1): array` | `array` | Same as `queryForMap` with per-row delegate. `$param` is a `TResultSetMapItemParameter`. |
+| `insert` | `insert(string $statementName, mixed $parameter = null): mixed` | Generated primary key or `null` | Executes an `INSERT`. Returns the value produced by the statement's `selectKey` element. Without a `selectKey` it returns `null`, or the last insert ID of the connection when `useGeneratedKeys` is `true`. |
 | `update` | `update(string $statementName, mixed $parameter = null): int` | Affected row count | Executes an `UPDATE` (or any DML). Returns the number of affected rows. |
 | `delete` | `delete(string $statementName, mixed $parameter = null): int` | Affected row count | Executes a `DELETE`. Delegates to `update` internally; returns affected row count. |
 | `flushCaches` | `flushCaches(): void` | — | Flushes all statement-level cache models registered with the underlying manager. |
@@ -199,6 +199,6 @@ A PRADO application cache component (e.g. `TMemCache`, `TDbCache`, `TFileCache`)
 
 ## See also
 
-- [SqlMap Config File](configuration/sqlMapConfig.md) — `sqlMapConfig` XML root element and all top-level configuration options
+- [SqlMap Config File](configuration/README.md) — `sqlMapConfig` XML root element and all top-level configuration options
 - [Statement Mappings](statements/select.md) — `select`, `insert`, `update`, `delete` statement definitions
 - [Cache Models](configuration/cacheModel.md) — `cacheModel` configuration for statement-level caching

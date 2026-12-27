@@ -13,8 +13,8 @@
 | [`properties`](properties.md) | No | Loads external `.properties` files; values become `${key}` substitution tokens throughout the config. |
 | [`typeAlias`](typeAlias.md) | No | Defines a short name for a fully qualified PHP class. |
 | [`typeHandler`](typeHandler.md) | No | Registers a custom [`TSqlMapTypeHandler`](../../src/Data/SqlMap/DataMapper/TSqlMapTypeHandler.php) for a PHP or database type. |
-| [`transactionManager`](transactionManager.md) | Yes | Declares the transaction strategy and the `dataSource` connection parameters. |
-| [`sqlMap`](sqlMap.md) | Yes (at least one) | Includes a SQL mapping file that contains statements, result maps, and parameter maps. |
+| [`transactionManager`](transactionManager.md) | No | Optional wrapper of the `dataSource` element. The `dataSource` supplies the connection when the manager has none. |
+| [`sqlMap`](sqlMap.md) | No | Includes a SQL mapping file that contains statements, result maps, and parameter maps. The config file may also declare these elements itself. |
 | [`cacheModel`](cacheModel.md) | No | Defines a named cache model that statements can reference for result caching. |
 
 ## Child Elements Overview
@@ -24,9 +24,46 @@
 | `properties` / `property` | [properties.md](properties.md) | Token substitution from `.properties` files or inline `property` declarations. |
 | `typeAlias` | [typeAlias.md](typeAlias.md) | Short alias for a fully qualified class name. |
 | `typeHandler` | [typeHandler.md](typeHandler.md) | Custom type conversion between PHP values and database columns. |
-| `transactionManager` / `dataSource` | [transactionManager.md](transactionManager.md) | Database connection and transaction management. |
+| `transactionManager` / `dataSource` | [transactionManager.md](transactionManager.md) | Database connection. |
 | `sqlMap` | [sqlMap.md](sqlMap.md) | Reference to an XML mapping file. |
 | `cacheModel` | [cacheModel.md](cacheModel.md) | Named cache model with flush rules and type configuration. |
+| `settings`, `environments`, `databaseIdProvider`, `mappers` | [MyBatis 3 Compatibility](../mybatis.md#configuration-elements) | MyBatis 3 configuration elements. |
+
+## MyBatis 3 Format
+
+A configuration file may use the MyBatis 3 `<configuration>` format. Both formats load through `TSqlMapConfig` and `TSqlMapManager::configureXml()`.
+
+```xml
+<configuration>
+    <properties resource="db.properties"/>
+    <settings>
+        <setting name="mapUnderscoreToCamelCase" value="true"/>
+    </settings>
+    <typeAliases>
+        <typeAlias alias="User" type="App\Model\User"/>
+    </typeAliases>
+    <environments default="production">
+        <environment id="production">
+            <dataSource type="POOLED">
+                <property name="dsn" value="${db.dsn}"/>
+                <property name="username" value="${db.user}"/>
+                <property name="password" value="${db.password}"/>
+            </dataSource>
+        </environment>
+    </environments>
+    <mappers>
+        <mapper resource="maps/UserMapper.xml"/>
+        <mapper class="App\Mapper\AuditMapper"/>
+    </mappers>
+</configuration>
+```
+
+| Rule | Detail |
+|---|---|
+| Environment | The `default` environment of `<environments>` supplies the connection. A connection given to the manager, such as the `ConnectionID` of `TSqlMapConfig`, takes precedence. |
+| Data source | `dsn`, `url`, or `connectionString` is a PDO DSN. Without one, `driver`, `host`, `port`, and `database` build the DSN. |
+| Type alias | An alias is global. Every mapping file reads it, including an alias that a mapping file declares. A `<typeAlias>` without `alias` uses the short class name. |
+| Settings | See [Settings](../mybatis.md#settings). |
 
 ## Full Example
 
@@ -44,14 +81,12 @@ A complete `sqlMapConfig` file showing all sections:
     <typeAlias alias="Account" type="Application\Model\Account" />
 
     <!-- Custom type handlers -->
-    <typeHandler type="Application\Handler\BooleanHandler"
-                 dbType="CHAR"
-                 callbackType="boolean" />
+    <typeHandler class="Application\Handler\BooleanHandler"
+                 dbType="CHAR" />
 
-    <!-- Transaction manager and data source -->
-    <transactionManager type="PDO">
-        <dataSource type="PDO"
-                    driver="${db.driver}"
+    <!-- Data source -->
+    <transactionManager>
+        <dataSource driver="${db.driver}"
                     host="${db.host}"
                     dbname="${db.name}"
                     username="${db.user}"
@@ -59,11 +94,7 @@ A complete `sqlMapConfig` file showing all sections:
     </transactionManager>
 
     <!-- Cache models -->
-    <cacheModel id="personCache" implementation="LRU" size="100">
-        <flushInterval hours="24" />
-        <flushOnExecute statement="updatePerson" />
-        <flushOnExecute statement="deletePerson" />
-    </cacheModel>
+    <cacheModel id="personCache" implementation="LRU" size="100" />
 
     <!-- SQL mapping files -->
     <sqlMaps>
@@ -75,6 +106,8 @@ A complete `sqlMapConfig` file showing all sections:
 ```
 
 The `${db.driver}` tokens are resolved from the file loaded by `<properties resource="database.properties" />`. Each `sqlMap` `resource` path is relative to the config file's directory.
+
+A statement in `maps/Person.xml` names the cache model with `cacheModel="personCache"`. A `cacheModel` with `<flushOnExecute>` children belongs in the mapping file that defines the named statements. See [flushOnExecute](cacheModel.md#flushonexecute).
 
 ---
 

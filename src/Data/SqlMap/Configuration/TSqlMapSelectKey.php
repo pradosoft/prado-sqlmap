@@ -57,6 +57,47 @@ class TSqlMapSelectKey extends TSqlMapStatement
 	}
 
 	/**
+	 * @return string the property of the parameter object that receives the key,
+	 * the same as {@see getProperty}.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getKeyProperty()
+	{
+		return $this->getProperty();
+	}
+
+	/**
+	 * Sets the key property by its MyBatis attribute name.
+	 * @param string $value the property of the parameter object that receives the
+	 * key, the same as {@see setProperty}.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setKeyProperty($value)
+	{
+		$this->setProperty($value);
+	}
+
+	/**
+	 * @return string `BEFORE` when the key statement runs before the insert, `AFTER` otherwise.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getOrder()
+	{
+		return $this->getIsAfter() ? 'AFTER' : 'BEFORE';
+	}
+
+	/**
+	 * Sets when the key statement runs by its MyBatis attribute name.
+	 * `BEFORE` is the type `pre` and `AFTER` is the type `post`.
+	 * @param string $value `BEFORE` or `AFTER`.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setOrder($value)
+	{
+		$this->setType(strtoupper((string) $value) === 'BEFORE' ? 'pre' : 'post');
+	}
+
+	/**
 	 * @param mixed $value
 	 * @throws TSqlMapConfigurationException extends is unsupported.
 	 */

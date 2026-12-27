@@ -42,7 +42,7 @@ Full example showing both `pre` and `post` key retrieval patterns:
 |---|---|---|
 | `id` | Yes | Unique identifier within the namespace. Passed to [`TSqlMapGateway::insert()`](#tsqlmapgatewayinsert) as `$statementName`. |
 | `parameterClass` | No | Fully qualified PHP class name (or primitive alias) of the parameter object. Used when no explicit `parameterMap` is needed; SqlMap maps `#property#` tokens directly to object properties. |
-| `parameterMap` | No | Reference to a named [`<parameterMap>`](../mappings/parameter-map.md). Takes precedence over `parameterClass` when both are present. Used for positional `?` placeholders or explicit type/null-value control. |
+| `parameterMap` | No | Reference to a named [`<parameterMap>`](../mappings/parameterMap.md). Takes precedence over `parameterClass` when both are present. Used for positional `?` placeholders or explicit type/null-value control. |
 | `cacheModel` | No | Name of a [`<cacheModel>`](../configuration/cacheModel.md) that is flushed when the insert executes. |
 
 The `insert` element does not support `resultClass`, `resultMap`, or `listClass`. It returns only a generated key or `null`.
@@ -62,6 +62,7 @@ Executes the named `insert` statement with the supplied parameter object or arra
 - When the `insert` contains a `<selectKey type="post">` element: returns the generated key value retrieved immediately after the insert.
 - When the `insert` contains a `<selectKey type="pre">` element: returns the key value retrieved before the insert (the same value already written into `$parameter->property`).
 - When no `<selectKey>` is present: returns `null`.
+- When no `<selectKey>` is present and `useGeneratedKeys` is `true` on the statement or in the [settings](../mybatis.md#settings): returns the last insert ID of the connection.
 
 **Example:**
 
@@ -84,8 +85,9 @@ $newId = $gateway->insert('insertPerson', $person);
 | Attribute | Required | Description |
 |---|---|---|
 | `type` | No (default `post`) | `pre` — execute the key query **before** the insert; `post` — execute it **after**. |
-| `property` | Yes | Property name on the parameter object that receives the generated key value. |
+| `property` | No | Property name on the parameter object that receives the generated key value. `keyProperty` is the same attribute. Without it, `insert()` still returns the key. |
 | `resultClass` | No | PHP class or primitive alias (`int`, `string`) for the returned key. Defaults to `string`. |
+| `order` | No | `BEFORE` is `type="pre"`. `AFTER` is `type="post"`. |
 
 Use `type="post"` for auto-increment columns (MySQL `LAST_INSERT_ID()`, SQLite `last_insert_rowid()`). Use `type="pre"` for sequence-based databases that require the key before the row is written (Oracle `NEXTVAL`, PostgreSQL `nextval()`).
 
@@ -95,18 +97,30 @@ For full `selectKey` attribute details see [selectKey](selectKey.md).
 
 ## Inline Parameters Example
 
-Inline parameters embed the parameter property name directly in the SQL using `#property#` syntax. An optional db type and null-value sentinel can be added as `#property:dbType:nullValue#`.
+Inline parameters embed the parameter property name directly in the SQL using `#property#` syntax. An optional db type and null value can be added as `#property:dbType:nullValue#`.
 
 ```xml
 <insert id="insertAccount" parameterClass="Application\Model\Account">
     INSERT INTO account (username, balance, created_at)
-    VALUES (#username#, #balance:DECIMAL:0.00#, #createdAt:TIMESTAMP#)
+    VALUES (#username#, #balance:DECIMAL:-1#, #createdAt:TIMESTAMP#)
 </insert>
 ```
 
 - `#username#` — reads `$parameter->username` (or `$parameter['username']` for arrays).
-- `#balance:DECIMAL:0.00#` — casts to `DECIMAL`; substitutes `0.00` when the value is `null`.
-- `#createdAt:TIMESTAMP#` — casts to `TIMESTAMP`.
+- `#balance:DECIMAL:-1#` — labels the parameter `DECIMAL`. Binds SQL `NULL` when the value is `-1`.
+- `#createdAt:TIMESTAMP#` — labels the parameter `TIMESTAMP`.
+
+| `dbType` | Binding |
+|---|---|
+| Omitted | The PDO type follows the PHP type of the value. |
+| Begins with `PDO::`, such as `PDO::PARAM_INT` | That PDO type. |
+| Any other value, such as `VARCHAR` | The PDO default type. The label is informational. |
+
+| `nullValue` rule | Detail |
+|---|---|
+| Direction | A property value equal to `nullValue` binds as SQL `NULL`. |
+| Comparison | A string value matches exactly. An int or float value matches by its string form. |
+| Example | `nullValue="-1"` matches int `-1`. `nullValue="0.00"` does not match float `0.0`, whose string form is `0`. |
 
 For the full inline parameter syntax see [Inline Parameters](../mappings/inline-parameters.md).
 
@@ -114,12 +128,12 @@ For the full inline parameter syntax see [Inline Parameters](../mappings/inline-
 
 ## Parameter Map Example
 
-A [`<parameterMap>`](../mappings/parameter-map.md) with positional `?` placeholders gives explicit control over ordering, types, and null values.
+A [`<parameterMap>`](../mappings/parameterMap.md) with positional `?` placeholders gives explicit control over ordering, types, and null values.
 
 ```xml
 <parameterMap id="insertAccountParams" class="Application\Model\Account">
     <parameter property="username"  dbType="VARCHAR" />
-    <parameter property="balance"   dbType="DECIMAL" nullValue="0.00" />
+    <parameter property="balance"   dbType="DECIMAL" nullValue="-1" />
     <parameter property="createdAt" dbType="TIMESTAMP" />
 </parameterMap>
 
@@ -197,6 +211,6 @@ $gateway->insert('insertOrder', $order);
 
 - [selectKey](selectKey.md) — full attribute reference for the `<selectKey>` child element
 - [Inline Parameters](../mappings/inline-parameters.md) — `#property#`, type tokens, and null-value sentinels
-- [parameterMap](../mappings/parameter-map.md) — explicit parameter binding with `<parameterMap>` and `<parameter>`
+- [parameterMap](../mappings/parameterMap.md) — explicit parameter binding with `<parameterMap>` and `<parameter>`
 - [update](update.md) — mapped `UPDATE` statements; returns affected-row count
 - [delete](delete.md) — mapped `DELETE` statements; returns affected-row count

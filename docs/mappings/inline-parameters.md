@@ -2,7 +2,7 @@
 
 # Inline Parameters
 
-Inline parameters embed parameter bindings directly in SQL statement text. They are an alternative to a separate [`parameterMap`](parameter-map.md) element.
+Inline parameters embed parameter bindings directly in SQL statement text. They are an alternative to a separate [`parameterMap`](parameterMap.md) element.
 
 ---
 
@@ -13,12 +13,21 @@ The `#property#` form creates a PDO bound parameter. The value is passed as a pr
 | Form | Purpose | Example |
 |---|---|---|
 | `#property#` | Basic binding | `#EmailAddress#` |
-| `#property:dbType#` | Type hint for the PDO column type | `#Email:VarChar#` |
-| `#property:dbType:nullValue#` | Substitute `nullValue` when the property is `null` | `#Email:VarChar:no_email@provided.com#` |
+| `#property:dbType#` | Binding with a database type name | `#Email:VarChar#` |
+| `#property:dbType:nullValue#` | Binds `NULL` when the property equals `nullValue` | `#Email:VarChar:no_email@provided.com#` |
+| `#property,name=value,...#` | Binding with named options | `#Email,type=string,nullValue=N/A#` |
 
-**`dbType`** names correspond to the type strings recognised by [`TSqlMapTypeHandlerRegistry`](../../src/Data/SqlMap/DataMapper/TSqlMapTypeHandlerRegistry.php) and the underlying PDO driver (e.g., `VarChar`, `Integer`, `Date`).
+**`dbType`** selects the PDO type of the binding:
 
-**`nullValue`** is a sentinel: when the property equals this value at runtime, `null` is bound instead.
+| `dbType` | Binding |
+|---|---|
+| omitted or empty | The PDO type of the PHP value: boolean, integer, string, or null. |
+| a `PDO::PARAM_*` constant name, such as `PDO::PARAM_INT` | That PDO type. |
+| any other name, such as `VarChar` | No PDO type. PDO binds the value as a string. |
+
+The colon separates the parts of the colon form, so a `PDO::PARAM_*` name goes in the [named options](#named-options) form: `#Id,dbType=PDO::PARAM_INT#`.
+
+**`nullValue`** is a sentinel: when the property equals this value at runtime, `null` is bound instead. An integer or float property value matches by its string form. In the colon form, `nullValue` may contain colons and may not contain commas.
 
 ```xml
 <select id="GetAccountByEmail" parameterClass="Account" resultClass="Account">
@@ -26,6 +35,26 @@ The `#property#` form creates a PDO bound parameter. The value is passed as a pr
     WHERE email_address = #EmailAddress:VarChar:no_email@provided.com#
 </select>
 ```
+
+### Named options
+
+The comma form follows the property name with `name=value` pairs. Each name is an attribute of [`<parameter>`](parameterMap.md#attributes--parameter).
+
+| Option | Effect |
+|---|---|
+| `type` | PHP type that the value converts to before it binds. A null value binds as `NULL`. |
+| `dbType` | PDO type of the binding, as in the table above. |
+| `nullValue` | Sentinel value that binds as `NULL`. |
+| `typeHandler` | Class name of a [`TSqlMapTypeHandler`](../../src/Data/SqlMap/DataMapper/TSqlMapTypeHandler.php) that converts the value. |
+
+```xml
+<select id="GetAccountByEmail" parameterClass="Account" resultClass="Account">
+    SELECT * FROM accounts
+    WHERE email_address = #EmailAddress,type=string,dbType=PDO::PARAM_STR,nullValue=N/A#
+</select>
+```
+
+An unknown option name throws `TSqlMapUndefinedException`. The colon form and the comma form combine: `#Email:VarChar,type=string#`.
 
 ---
 
@@ -41,7 +70,7 @@ Dot notation traverses object graphs. Each segment resolves a getter on the prec
 #obj.Map.Id#
 ```
 
-The [`TPropertyAccess`](../../src/Data/SqlMap/DataMapper/TPropertyAccess.php) helper resolves each segment in turn, supporting both public properties and `get*()` methods.
+The [`TPropertyAccess`](../../src/Data/SqlMap/DataMapper/TPropertyAccess.php) helper resolves each segment in turn. A segment is an array key, an `ArrayAccess` offset, a `get*()` method, or a public property.
 
 ---
 
@@ -94,7 +123,7 @@ When `parameterClass` is a scalar type (`string`, `int`, `float`, `bool`), use `
 </select>
 ```
 
-The token `value` is a reserved keyword for scalar parameter classes. Any other property name resolves against the scalar via [`TPropertyAccess`](../../src/Data/SqlMap/DataMapper/TPropertyAccess.php), which returns the scalar itself when the property name is `value`.
+`value` is the conventional name. [`TPropertyAccess`](../../src/Data/SqlMap/DataMapper/TPropertyAccess.php) returns a scalar parameter for every property name, so any name binds the scalar itself.
 
 ---
 
@@ -103,9 +132,9 @@ The token `value` is a reserved keyword for scalar parameter classes. Any other 
 | Situation | Recommendation |
 |---|---|
 | Few parameters, straightforward types | Inline `#property#` is sufficient |
-| Need `nullValue`, `dbType`, or a type handler per property | Both inline (extended form) and [`parameterMap`](parameter-map.md) work; inline is more compact |
-| Stored procedure with `OUT`/`INOUT` parameters | [`parameterMap`](parameter-map.md) is required; inline cannot express direction |
-| Many parameters shared across multiple statements | [`parameterMap`](parameter-map.md) avoids duplication |
+| Need `nullValue`, `dbType`, `type`, or a type handler per property | Both inline ([named options](#named-options)) and [`parameterMap`](parameterMap.md) work; inline is more compact |
+| SQL written with `?` placeholders | [`parameterMap`](parameterMap.md) binds its parameters to the placeholders in order |
+| Many parameters shared across multiple statements | [`parameterMap`](parameterMap.md) avoids duplication |
 | Raw substitution (`ORDER BY`, table name) | `$property$` inline only; no `parameterMap` equivalent |
 
 ---
@@ -121,6 +150,7 @@ The token `value` is a reserved keyword for scalar parameter classes. Any other 
 | Raw `ORDER BY` | `ORDER BY $sortColumn$` | Not bound; injection risk if user-supplied |
 | Raw `LIKE` prefix | `WHERE name LIKE '${prefix}%'` | Brace form; same behaviour as dollar form |
 | Null substitution | `#Email:VarChar:no_email@provided.com#` | Binds `null` when value equals sentinel |
+| Named options | `#Score,type=integer,nullValue=-1#` | Converts to integer; binds `null` for `-1` |
 
 ---
 
@@ -128,7 +158,7 @@ The token `value` is a reserved keyword for scalar parameter classes. Any other 
 
 ## See Also
 
-- [Parameter Map](parameter-map.md) — explicit `parameterMap` element reference
-- [select](select.md) — `<select>` statement tag where inline parameters appear
+- [Parameter Map](parameterMap.md) — explicit `parameterMap` element reference
+- [select](../statements/select.md) — `<select>` statement tag where inline parameters appear
 - [`TPropertyAccess`](../../src/Data/SqlMap/DataMapper/TPropertyAccess.php) — runtime property resolution for dot-notation
-- [Dynamic SQL](dynamic-sql.md) — `<dynamic>` and conditional tags that wrap inline parameters
+- [Dynamic SQL](../dynamic-sql/README.md) — `<dynamic>` and conditional tags that wrap inline parameters

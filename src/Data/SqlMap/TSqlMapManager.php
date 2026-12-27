@@ -20,8 +20,10 @@ use Prado\Data\SqlMap\DataMapper\TSqlMapConfigurationException;
 use Prado\Data\SqlMap\DataMapper\TSqlMapDuplicateException;
 use Prado\Data\SqlMap\DataMapper\TSqlMapTypeHandlerRegistry;
 use Prado\Data\SqlMap\DataMapper\TSqlMapUndefinedException;
+use Prado\Data\SqlMap\Mapper\TMapperProxy;
 use Prado\Data\SqlMap\Statements\IMappedStatement;
 use Prado\Prado;
+use Prado\TPropertyValue;
 
 /**
  * TSqlMapManager class
@@ -54,7 +56,7 @@ class TSqlMapManager extends \Prado\TComponent
 	 * Version of this package. Equal to {@see getVersion} for a new manager.
 	 * @since 4.4.0
 	 */
-	public const VERSION = '1.0.0';
+	public const VERSION = '2.0.0';
 
 	private $_mappedStatements;
 	private $_resultMaps;
@@ -70,6 +72,29 @@ class TSqlMapManager extends \Prado\TComponent
 	 * unserialized from a cache entry written before the version was recorded.
 	 */
 	private $_version;
+	private $_settings = [];
+	private $_databaseId;
+	private $_databaseIdAliases = [];
+	/**
+	 * @var ?array<string, object> mapper instances indexed by interface name. Not serialized.
+	 */
+	private $_mappers = [];
+	/**
+	 * @var array<string, bool> registered mapper interface names.
+	 */
+	private $_mapperInterfaces = [];
+
+	/**
+	 * Settings of the `<settings>` configuration element and their defaults.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public const DEFAULT_SETTINGS = [
+		'cacheEnabled' => true,
+		'mapUnderscoreToCamelCase' => false,
+		'autoMappingBehavior' => 'PARTIAL',
+		'useGeneratedKeys' => false,
+		'useStatementNamespaces' => false,
+	];
 
 	/**
 	 * Constructor, create a new SqlMap manager.
@@ -100,6 +125,180 @@ class TSqlMapManager extends \Prado\TComponent
 	public function getVersion(): ?string
 	{
 		return $this->_version;
+	}
+
+	/**
+	 * Resolves the name of a statement, result map, parameter map, or cache model
+	 * to the ID it is registered under.
+	 *
+	 * | Name | Resolves to |
+	 * |---|---|
+	 * | a registered ID | the ID |
+	 * | `namespace.name`, not registered | `name`, when `name` is a registered ID |
+	 * | `name` without a namespace | the single ID of the form `namespace.name` |
+	 *
+	 * @param TMap $map collection indexed by ID.
+	 * @param ?string $name ID, or the part of an ID after its namespace.
+	 * @throws TSqlMapConfigurationException if `name` is the short name of more than one ID.
+	 * @return ?string the registered ID, null when the name does not resolve.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected function resolveName(TMap $map, $name)
+	{
+		if ($name === null || $name === '') {
+			return null;
+		}
+		if ($map->contains($name)) {
+			return $name;
+		}
+		$name = (string) $name;
+		if (($pos = strrpos($name, '.')) !== false) {
+			$short = substr($name, $pos + 1);
+			return $map->contains($short) ? $short : null;
+		}
+		$suffix = '.' . $name;
+		$found = null;
+		foreach ($map->getKeys() as $key) {
+			if (is_string($key) && str_ends_with($key, $suffix)) {
+				if ($found !== null) {
+					throw new TSqlMapConfigurationException('sqlmap_ambiguous_name', $name, $found, $key);
+				}
+				$found = $key;
+			}
+		}
+		return $found;
+	}
+
+	/**
+	 * @param ?string $name statement ID or short name.
+	 * @return ?string the registered statement ID, null when no statement has the name.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function resolveStatementName($name)
+	{
+		return $this->resolveName($this->_mappedStatements, $name);
+	}
+
+	/**
+	 * @param ?string $name result map ID or short name.
+	 * @return ?string the registered result map ID, null when no result map has the name.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function resolveResultMapName($name)
+	{
+		return $this->resolveName($this->_resultMaps, $name);
+	}
+
+	/**
+	 * @param ?string $name parameter map ID or short name.
+	 * @return ?string the registered parameter map ID, null when no parameter map has the name.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function resolveParameterMapName($name)
+	{
+		return $this->resolveName($this->_parameterMaps, $name);
+	}
+
+	/**
+	 * @return array setting values indexed by name, with defaults for the settings not set.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getSettings()
+	{
+		return $this->_settings + self::DEFAULT_SETTINGS;
+	}
+
+	/**
+	 * @param string $name setting name.
+	 * @throws TSqlMapConfigurationException if the setting is unknown.
+	 * @return mixed setting value.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getSetting($name)
+	{
+		if (!array_key_exists($name, self::DEFAULT_SETTINGS)) {
+			throw new TSqlMapConfigurationException('sqlmap_unknown_setting', $name);
+		}
+		return $this->_settings[$name] ?? self::DEFAULT_SETTINGS[$name];
+	}
+
+	/**
+	 * Sets a setting, as a `<setting name="" value="">` element does.
+	 *
+	 * | Setting | Values | Default | Effect |
+	 * |---|---|---|---|
+	 * | `cacheEnabled` | boolean | true | false disables the `<cache>` element of every mapper |
+	 * | `mapUnderscoreToCamelCase` | boolean | false | automatic mapping matches column `user_name` to property `userName` |
+	 * | `autoMappingBehavior` | `NONE`, `PARTIAL`, `FULL` | `PARTIAL` | which result maps map columns without a `<result>`: none, those without nested result maps, or all |
+	 * | `useGeneratedKeys` | boolean | false | every insert statement returns the last insert ID |
+	 * | `useStatementNamespaces` | boolean | false | a `<sqlMap namespace="">` root qualifies the IDs it defines, as a `<mapper namespace="">` root does |
+	 *
+	 * @param string $name setting name.
+	 * @param mixed $value setting value.
+	 * @throws TSqlMapConfigurationException if the setting is unknown.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setSetting($name, $value)
+	{
+		if (!array_key_exists($name, self::DEFAULT_SETTINGS)) {
+			throw new TSqlMapConfigurationException('sqlmap_unknown_setting', $name);
+		}
+		if (is_bool(self::DEFAULT_SETTINGS[$name])) {
+			$value = TPropertyValue::ensureBoolean($value);
+		} else {
+			$value = strtoupper((string) $value);
+		}
+		$this->_settings[$name] = $value;
+	}
+
+	/**
+	 * Returns the database id that selects statements with a `databaseId` attribute.
+	 * The id is the value of {@see setDatabaseId}, or else the PDO driver name of
+	 * the connection, such as `mysql`, `pgsql`, `sqlite`, `sqlsrv`, `oci`, `firebird`,
+	 * or `ibm`. A {@see setDatabaseIdAliases database id alias} replaces the driver name.
+	 * @return ?string database id, null when there is no connection.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getDatabaseId()
+	{
+		if ($this->_databaseId === null && $this->_connection !== null) {
+			try {
+				$driver = (string) $this->_connection->getDriverName();
+			} catch (\Throwable) {
+				return null;
+			}
+			$this->_databaseId = $this->_databaseIdAliases[strtolower($driver)] ?? $driver;
+		}
+		return $this->_databaseId;
+	}
+
+	/**
+	 * @param ?string $value database id. Null derives the id from the connection.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setDatabaseId($value)
+	{
+		$this->_databaseId = ($value === '') ? null : $value;
+	}
+
+	/**
+	 * @return array<string, string> database ids indexed by lower-case PDO driver name.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getDatabaseIdAliases()
+	{
+		return $this->_databaseIdAliases;
+	}
+
+	/**
+	 * Sets the database ids for PDO driver names, as the `<property>` elements of
+	 * `<databaseIdProvider>` do.
+	 * @param array<string, string> $value database ids indexed by PDO driver name.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setDatabaseIdAliases($value)
+	{
+		$this->_databaseIdAliases = array_change_key_case((array) $value, CASE_LOWER);
 	}
 
 	/**
@@ -151,6 +350,72 @@ class TSqlMapManager extends \Prado\TComponent
 	}
 
 	/**
+	 * Registers a mapper interface. The statements that the
+	 * {@see \Prado\Data\SqlMap\Mapper\TMapperStatement} attributes of its methods
+	 * define are added to this manager. A mapper interface whose statements all
+	 * come from a mapper XML file needs no registration.
+	 * @param string $interface mapper interface name.
+	 * @throws TSqlMapConfigurationException if `$interface` is not an interface.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function addMapper($interface)
+	{
+		$interface = ltrim((string) $interface, '\\');
+		if (!$this->hasMapper($interface)) {
+			$config = new TSqlMapXmlConfiguration($this);
+			$config->configureMapper($interface);
+		}
+	}
+
+	/**
+	 * Records that the statements of a mapper interface are loaded.
+	 * @param string $interface mapper interface name.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function registerMapper($interface)
+	{
+		$this->_mapperInterfaces[ltrim((string) $interface, '\\')] = true;
+	}
+
+	/**
+	 * @param string $interface mapper interface name.
+	 * @return bool whether the mapper interface is registered.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function hasMapper($interface)
+	{
+		return isset($this->_mapperInterfaces[ltrim((string) $interface, '\\')]);
+	}
+
+	/**
+	 * Returns an object that implements a mapper interface. Each method of the
+	 * object executes the statement whose ID is the method name, in the namespace
+	 * that is the interface name. An interface that is not registered is
+	 * registered first, as {@see addMapper} does.
+	 *
+	 * ```php
+	 * $users = $manager->getMapper(UserMapper::class);
+	 * $user = $users->findById(42);
+	 * ```
+	 *
+	 * @param string $interface mapper interface name.
+	 * @throws TSqlMapConfigurationException if `$interface` is not an interface.
+	 * @return object instance of the mapper interface.
+	 * @see \Prado\Data\SqlMap\Mapper\TMapperProxy
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getMapper($interface)
+	{
+		$interface = ltrim((string) $interface, '\\');
+		if (!isset($this->_mappers[$interface])) {
+			$this->addMapper($interface);
+			$this->_mappers ??= [];
+			$this->_mappers[$interface] = TMapperProxy::newInstance($this->getSqlmapGateway(), $interface);
+		}
+		return $this->_mappers[$interface];
+	}
+
+	/**
 	 * @return TChainedCacheDependency
 	 * @since 3.1.5
 	 */
@@ -189,10 +454,10 @@ class TSqlMapManager extends \Prado\TComponent
 	 */
 	public function getMappedStatement($name)
 	{
-		if (!$this->_mappedStatements->contains($name)) {
+		if (($key = $this->resolveName($this->_mappedStatements, $name)) === null) {
 			throw new TSqlMapUndefinedException('sqlmap_contains_no_statement', $name);
 		}
-		return $this->_mappedStatements[$name];
+		return $this->_mappedStatements[$key];
 	}
 
 	/**
@@ -225,10 +490,10 @@ class TSqlMapManager extends \Prado\TComponent
 	 */
 	public function getResultMap($name)
 	{
-		if (!$this->_resultMaps->contains($name)) {
+		if (($key = $this->resolveName($this->_resultMaps, $name)) === null) {
 			throw new TSqlMapUndefinedException('sqlmap_contains_no_result_map', $name);
 		}
-		return $this->_resultMaps[$name];
+		return $this->_resultMaps[$key];
 	}
 
 	/**
@@ -259,10 +524,10 @@ class TSqlMapManager extends \Prado\TComponent
 	 */
 	public function getParameterMap($name)
 	{
-		if (!$this->_parameterMaps->contains($name)) {
+		if (($key = $this->resolveName($this->_parameterMaps, $name)) === null) {
 			throw new TSqlMapUndefinedException('sqlmap_contains_no_parameter_map', $name);
 		}
-		return $this->_parameterMaps[$name];
+		return $this->_parameterMaps[$key];
 	}
 
 	/**
@@ -300,10 +565,10 @@ class TSqlMapManager extends \Prado\TComponent
 	 */
 	public function getCacheModel($name)
 	{
-		if (!$this->_cacheModels->contains($name)) {
+		if (($key = $this->resolveName($this->_cacheModels, $name)) === null) {
 			throw new TSqlMapConfigurationException('sqlmap_unable_to_find_cache_model', $name);
 		}
-		return $this->_cacheModels[$name];
+		return $this->_cacheModels[$key];
 	}
 
 	/**
@@ -314,5 +579,16 @@ class TSqlMapManager extends \Prado\TComponent
 		foreach ($this->_cacheModels as $cache) {
 			$cache->flush();
 		}
+	}
+
+	/**
+	 * Leaves the mapper instances and the gateway reference to them out of serialization.
+	 * @param array $exprops by reference
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected function _getZappableSleepProps(&$exprops)
+	{
+		parent::_getZappableSleepProps($exprops);
+		$exprops[] = "\0" . __CLASS__ . "\0_mappers";
 	}
 }

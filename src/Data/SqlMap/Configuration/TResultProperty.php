@@ -49,6 +49,10 @@ class TResultProperty extends \Prado\TComponent
 	private $_typeHandler;
 	private $_isLazyLoad = false;
 	private $_select;
+	private $_isId = false;
+	private $_isCollection = false;
+	private $_columnPrefix;
+	private $_jdbcType;
 
 	public const LIST_TYPE = 0;
 	public const ARRAY_TYPE = 1;
@@ -232,6 +236,181 @@ class TResultProperty extends \Prado\TComponent
 	}
 
 	/**
+	 * @return ?string the type of the property, the same as {@see getType}.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getJavaType()
+	{
+		return $this->getType();
+	}
+
+	/**
+	 * Sets the type of the property by its MyBatis attribute name.
+	 * @param string $value the type of the property, the same as {@see setType}.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setJavaType($value)
+	{
+		$this->setType($value);
+	}
+
+	/**
+	 * @return ?string the JDBC type of the column.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getJdbcType()
+	{
+		return $this->_jdbcType;
+	}
+
+	/**
+	 * @return ?string the `dbType` attribute, the same as {@see getJdbcType JdbcType}.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getDbType()
+	{
+		return $this->getJdbcType();
+	}
+
+	/**
+	 * @param string $value the `dbType` attribute, the same as {@see setJdbcType JdbcType}. It is stored and has no effect.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setDbType($value)
+	{
+		$this->setJdbcType($value);
+	}
+
+	/**
+	 * The JDBC type is stored for MyBatis mapper files. Result values convert by {@see getType Type}.
+	 * @param string $value the JDBC type of the column.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setJdbcType($value)
+	{
+		$this->_jdbcType = $value;
+	}
+
+	/**
+	 * @return ?string name of the nested result map, the same as {@see getResultMapping}.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getResultMap()
+	{
+		return $this->getResultMapping();
+	}
+
+	/**
+	 * Sets the nested result map by its MyBatis attribute name.
+	 * @param string $value name of the nested result map, the same as {@see setResultMapping}.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setResultMap($value)
+	{
+		$this->setResultMapping($value);
+	}
+
+	/**
+	 * @return bool whether the column identifies the result object, as an `<id>` or `<idArg>` element does.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getIsId()
+	{
+		return $this->_isId;
+	}
+
+	/**
+	 * The id columns of a result map group the rows of a joined `<collection>` into one result object.
+	 * @param bool|string $value whether the column identifies the result object.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setIsId($value)
+	{
+		$this->_isId = TPropertyValue::ensureBoolean($value);
+	}
+
+	/**
+	 * @return bool whether the property holds a collection, as a `<collection>` element declares.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getIsCollection()
+	{
+		return $this->_isCollection;
+	}
+
+	/**
+	 * @param bool|string $value whether the property holds a collection.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setIsCollection($value)
+	{
+		$this->_isCollection = TPropertyValue::ensureBoolean($value);
+	}
+
+	/**
+	 * @return ?string prefix of the columns that the nested result map reads.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getColumnPrefix()
+	{
+		return $this->_columnPrefix;
+	}
+
+	/**
+	 * A nested result map with a column prefix reads the column `prefix + column`
+	 * for each of its `column` attributes.
+	 * @param string $value prefix of the columns that the nested result map reads.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setColumnPrefix($value)
+	{
+		$this->_columnPrefix = $value;
+	}
+
+	/**
+	 * @return string `lazy` when the property loads on first access, `eager` otherwise.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getFetchType()
+	{
+		return $this->getLazyLoad() ? 'lazy' : 'eager';
+	}
+
+	/**
+	 * Sets {@see setLazyLoad LazyLoad} by its MyBatis attribute name.
+	 * @param string $value `lazy` or `eager`.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setFetchType($value)
+	{
+		$this->setLazyLoad(strtolower((string) $value) === 'lazy');
+	}
+
+	/**
+	 * Returns the row that the nested result map of this property reads.
+	 * @param array $row result set row.
+	 * @return array the row, or with a {@see getColumnPrefix ColumnPrefix} the
+	 * columns that start with the prefix, indexed by the column name without it.
+	 * The prefix matches without regard to case.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getNestedRow($row)
+	{
+		$prefix = (string) $this->_columnPrefix;
+		if ($prefix === '') {
+			return $row;
+		}
+		$length = strlen($prefix);
+		$nested = [];
+		foreach ($row as $key => $value) {
+			if (is_string($key) && strncasecmp($key, $prefix, $length) === 0) {
+				$nested[substr($key, $length)] = $value;
+			}
+		}
+		return $nested;
+	}
+
+	/**
 	 * Gets the value for the current property, converts to applicable type if necessary.
 	 * @param \Prado\Data\SqlMap\DataMapper\TSqlMapTypeHandlerRegistry $registry type handler registry
 	 * @param array $row result row
@@ -379,6 +558,18 @@ class TResultProperty extends \Prado\TComponent
 		}
 		if ($this->_select === null) {
 			$exprops[] = "\0$cn\0_select";
+		}
+		if ($this->_isId === false) {
+			$exprops[] = "\0$cn\0_isId";
+		}
+		if ($this->_isCollection === false) {
+			$exprops[] = "\0$cn\0_isCollection";
+		}
+		if ($this->_columnPrefix === null) {
+			$exprops[] = "\0$cn\0_columnPrefix";
+		}
+		if ($this->_jdbcType === null) {
+			$exprops[] = "\0$cn\0_jdbcType";
 		}
 	}
 }

@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<mapper namespace="Blog">
+
+	<sql id="columns">id, title, author_id</sql>
+
+	<sql id="fromTable">FROM ${table} ${alias}</sql>
+
+	<sql id="activeFilter">
+		<if test="active != null">AND active = #{active}</if>
+	</sql>
+
+	<select id="selectAll">
+		SELECT <include refid="columns"/> FROM blog
+	</select>
+
+	<select id="selectIncludeProperty">
+		SELECT <include refid="columns"/>
+		<include refid="fromTable">
+			<property name="table" value="blog"/>
+			<property name="alias" value="b"/>
+		</include>
+	</select>
+
+	<select id="selectIf">
+		SELECT * FROM blog WHERE state = 'ACTIVE'
+		<if test="title != null">AND title LIKE #{title}</if>
+		<if test="author != null and author.name != null">AND author_name LIKE #{author.name}</if>
+	</select>
+
+	<select id="selectChoose">
+		SELECT * FROM blog WHERE state = 'ACTIVE'
+		<choose>
+			<when test="title != null">AND title LIKE #{title}</when>
+			<when test="author != null">AND author_name LIKE #{author}</when>
+			<otherwise>AND featured = 1</otherwise>
+		</choose>
+	</select>
+
+	<select id="selectWhere">
+		SELECT * FROM blog
+		<where>
+			<if test="state != null">state = #{state}</if>
+			<if test="title != null">AND title LIKE #{title}</if>
+			<include refid="activeFilter"/>
+		</where>
+	</select>
+
+	<select id="selectTrim">
+		SELECT * FROM blog
+		<trim prefix="WHERE (" suffix=")" prefixOverrides="AND |OR " suffixOverrides=",">
+			<if test="state != null">OR state = #{state},</if>
+		</trim>
+	</select>
+
+	<update id="updateSet">
+		UPDATE author
+		<set>
+			<if test="username != null">username = #{username},</if>
+			<if test="email != null">email = #{email},</if>
+		</set>
+		WHERE id = #{id}
+	</update>
+
+	<select id="selectForeach">
+		SELECT * FROM post WHERE id IN
+		<foreach item="item" index="index" collection="list" open="(" separator="," close=")">
+			#{item}
+		</foreach>
+	</select>
+
+	<select id="selectForeachMap">
+		SELECT * FROM post
+		<where>
+			<foreach item="value" index="key" collection="filters" separator="AND">
+				${key} = #{value}
+			</foreach>
+		</where>
+	</select>
+
+	<insert id="insertBatch">
+		INSERT INTO author (username, email) VALUES
+		<foreach item="author" collection="authors" separator=",">
+			(#{author.username}, #{author.email,jdbcType=VARCHAR})
+		</foreach>
+	</insert>
+
+	<select id="selectForeachNullable">
+		SELECT * FROM post
+		<foreach item="id" collection="ids" open="WHERE id IN (" separator="," close=")" nullable="true">#{id}</foreach>
+	</select>
+
+	<select id="selectBind">
+		<bind name="pattern" value="'%' + title + '%'"/>
+		SELECT * FROM blog WHERE title LIKE #{pattern}
+	</select>
+
+	<select id="selectSubstitution">
+		SELECT * FROM blog ORDER BY ${column} ${descending ? 'DESC' : 'ASC'}
+	</select>
+
+	<select id="selectDatabaseId">
+		SELECT
+		<if test="_databaseId == 'mysql'">NOW()</if>
+		<if test="_databaseId != 'mysql'">CURRENT_TIMESTAMP</if>
+	</select>
+
+	<select id="selectByVendor" databaseId="mysql">SELECT 'mysql'</select>
+	<select id="selectByVendor" databaseId="pgsql">SELECT 'pgsql'</select>
+	<select id="selectByVendor">SELECT 'default'</select>
+
+	<select id="selectOnlyDefault">SELECT 'default'</select>
+
+	<select id="selectMixedSyntax">
+		SELECT * FROM blog WHERE id = #id# AND title = #{title} AND tag = '##1'
+		<if test="state != null">AND state = #state#</if>
+	</select>
+
+	<select id="selectLegacyDynamic">
+		SELECT * FROM account
+		<dynamic prepend="WHERE">
+			<isNotNull prepend="AND" property="firstName">first_name = #firstName#</isNotNull>
+			<isNotEmpty prepend="AND" property="lastName">last_name = #lastName#</isNotEmpty>
+			<isGreaterThan prepend="AND" property="age" compareValue="18">age = #age#</isGreaterThan>
+			<isEqual prepend="OR" property="role" compareValue="admin">is_admin = 1</isEqual>
+		</dynamic>
+	</select>
+
+	<select id="selectLegacyIterate">
+		SELECT * FROM account
+		<dynamic prepend="WHERE">
+			<isPropertyAvailable property="ids">
+				<iterate prepend="AND" property="ids" open="id IN (" close=")" conjunction=",">#ids[]#</iterate>
+			</isPropertyAvailable>
+		</dynamic>
+	</select>
+
+	<select id="selectStatic" parameterType="int" resultType="array">
+		SELECT * FROM blog WHERE id = #{id,javaType=int,jdbcType=INTEGER}
+	</select>
+
+</mapper>

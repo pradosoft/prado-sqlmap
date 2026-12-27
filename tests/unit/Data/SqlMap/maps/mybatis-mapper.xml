@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+	MyBatis 3 style mapper shared by every database driver.
+	The namespace is the AccountMapper interface of MyBatisMapperTest.php.
+-->
+<mapper namespace="AccountMapper">
+
+	<sql id="columns">Account_Id, Account_FirstName, Account_LastName, Account_Email</sql>
+
+	<sql id="from">FROM ${table}</sql>
+
+	<resultMap id="account" type="Account">
+		<id property="Id" column="Account_Id" javaType="int"/>
+		<result property="FirstName" column="Account_FirstName"/>
+		<result property="LastName" column="Account_LastName"/>
+		<result property="EmailAddress" column="Account_Email"/>
+	</resultMap>
+
+	<resultMap id="accountWithOrders" type="MyBatisAccount">
+		<id property="id" column="Account_Id" javaType="int"/>
+		<result property="firstName" column="Account_FirstName"/>
+		<collection property="orders" ofType="MyBatisOrder">
+			<id property="id" column="Order_Id" javaType="int"/>
+			<result property="city" column="Order_City"/>
+		</collection>
+	</resultMap>
+
+	<resultMap id="orderWithAccount" type="MyBatisOrder">
+		<id property="id" column="Order_Id" javaType="int"/>
+		<result property="city" column="Order_City"/>
+		<association property="account" javaType="MyBatisAccount" columnPrefix="Acc_">
+			<id property="id" column="Id" javaType="int"/>
+			<result property="firstName" column="FirstName"/>
+		</association>
+	</resultMap>
+
+	<resultMap id="immutableAccount" type="MyBatisImmutableAccount">
+		<constructor>
+			<idArg column="Account_Id" javaType="int" name="id"/>
+			<arg column="Account_FirstName" javaType="string" name="firstName"/>
+		</constructor>
+	</resultMap>
+
+	<select id="findById" resultMap="account">
+		SELECT <include refid="columns"/>
+		<include refid="from"><property name="table" value="Accounts"/></include>
+		WHERE Account_Id = #{id}
+	</select>
+
+	<select id="search" resultMap="account">
+		SELECT <include refid="columns"/> FROM Accounts
+		<where>
+			<if test="firstName != null">Account_FirstName = #{firstName}</if>
+			<if test="lastName != null">AND Account_LastName = #{lastName}</if>
+		</where>
+		ORDER BY Account_Id
+	</select>
+
+	<select id="findByIds" resultMap="account">
+		SELECT <include refid="columns"/> FROM Accounts
+		WHERE Account_Id IN
+		<foreach collection="list" item="id" open="(" separator="," close=")">#{id}</foreach>
+		ORDER BY Account_Id
+	</select>
+
+	<select id="findByNamePrefix" resultMap="account">
+		<bind name="pattern" value="prefix + '%'"/>
+		SELECT <include refid="columns"/> FROM Accounts
+		WHERE Account_FirstName LIKE #{pattern}
+		ORDER BY Account_Id
+	</select>
+
+	<select id="findByChoice" resultMap="account">
+		SELECT <include refid="columns"/> FROM Accounts WHERE
+		<choose>
+			<when test="id != null">Account_Id = #{id}</when>
+			<when test="lastName != null">Account_LastName = #{lastName}</when>
+			<otherwise>Account_Id = 1</otherwise>
+		</choose>
+		ORDER BY Account_Id
+	</select>
+
+	<select id="orderedBy" resultMap="account">
+		SELECT <include refid="columns"/> FROM Accounts ORDER BY ${column} ${descending ? 'DESC' : 'ASC'}
+	</select>
+
+	<select id="countAll" resultType="int">
+		SELECT COUNT(*) FROM Accounts
+	</select>
+
+	<select id="streamAll" resultMap="account">
+		SELECT <include refid="columns"/> FROM Accounts ORDER BY Account_Id
+	</select>
+
+	<select id="findWithOrders" resultMap="accountWithOrders">
+		SELECT a.Account_Id AS Account_Id, a.Account_FirstName AS Account_FirstName,
+			o.Order_Id AS Order_Id, o.Order_City AS Order_City
+		FROM Accounts a LEFT JOIN Orders o ON o.Account_Id = a.Account_Id
+		ORDER BY a.Account_Id, o.Order_Id
+	</select>
+
+	<select id="findOrdersWithAccount" resultMap="orderWithAccount">
+		SELECT o.Order_Id AS Order_Id, o.Order_City AS Order_City,
+			a.Account_Id AS Acc_Id, a.Account_FirstName AS Acc_FirstName
+		FROM Orders o INNER JOIN Accounts a ON a.Account_Id = o.Account_Id
+		WHERE o.Order_Id &lt;= #{maxOrderId}
+		ORDER BY o.Order_Id
+	</select>
+
+	<select id="findImmutable" resultMap="immutableAccount">
+		SELECT Account_Id, Account_FirstName FROM Accounts WHERE Account_Id = #{id}
+	</select>
+
+	<insert id="insert" parameterType="Account">
+		INSERT INTO Accounts (Account_Id, Account_FirstName, Account_LastName, Account_Email)
+		VALUES (#{Id}, #{FirstName}, #{LastName}, #{EmailAddress})
+	</insert>
+
+	<update id="updateNames">
+		UPDATE Accounts
+		<set>
+			<if test="firstName != null">Account_FirstName = #{firstName},</if>
+			<if test="lastName != null">Account_LastName = #{lastName},</if>
+		</set>
+		WHERE Account_Id = #{id}
+	</update>
+
+	<delete id="deleteById">
+		DELETE FROM Accounts WHERE Account_Id = #{id}
+	</delete>
+
+</mapper>

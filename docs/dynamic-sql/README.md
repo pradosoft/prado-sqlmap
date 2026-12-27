@@ -4,6 +4,8 @@
 
 Dynamic SQL tags adapt a statement at runtime based on parameter values. They eliminate the need for near-duplicate statements that differ only by which clauses are present.
 
+A statement may use the iBATIS tags on this page, the [MyBatis elements](mybatis.md) (`<if>`, `<choose>`, `<where>`, `<set>`, `<trim>`, `<foreach>`, `<bind>`), or both. prado-sqlmap evaluates both sets from 2.0.
+
 ## How It Works
 
 A [`<dynamic>`](dynamic.md) element wraps one or more conditional child tags. At execution time, each child tag evaluates a condition against the parameter object. Tags whose condition is satisfied contribute their SQL fragment to the final statement; tags whose condition is not satisfied are omitted entirely.
@@ -32,7 +34,14 @@ When both properties are `null`, the `WHERE` clause is absent. When only one mat
 
 Each conditional child tag carries its own `prepend` attribute. The outermost (first) active child tag's prepend is suppressed and replaced by the parent `<dynamic>` element's prepend. Subsequent active siblings keep their own prepend values.
 
-This prevents the generated SQL from starting with a dangling `AND` or `OR`. The rule applies one level deep: child tags nested inside another conditional tag follow the same rule relative to their own parent.
+This prevents the generated SQL from starting with a dangling `AND` or `OR`. The `removeFirstPrepend` attribute controls the rule. Its default is `true` for `<dynamic>` and `false` for every other tag.
+
+| Parent tag | First active child with a `prepend` |
+|---|---|
+| `<dynamic>` | Omits its `prepend`. |
+| A conditional tag with `removeFirstPrepend="true"` | Omits its `prepend`. |
+| A conditional tag with no `prepend` whose own parent removes the first prepend | Omits its `prepend`. The removal passes down through the tag. |
+| Any other conditional tag | Keeps its `prepend`. |
 
 Example showing `WHERE` appearing only when at least one condition matches:
 
@@ -58,17 +67,17 @@ Example showing `WHERE` appearing only when at least one condition matches:
 | [`<dynamic>`](dynamic.md) | Container; no condition of its own | Injects its `prepend` when any child matches; suppresses when none match |
 | [`<isParameterPresent>`](conditionals.md#isparameterpresent) | Parameter object is not `null` | True when a parameter was supplied at all |
 | [`<isNotParameterPresent>`](conditionals.md#isnotparameterpresent) | Parameter object is `null` | True when no parameter was supplied |
-| [`<isPropertyAvailable>`](conditionals.md#ispropertyavailable) | Named property exists on the parameter | Checks via reflection; does not test the value |
+| [`<isPropertyAvailable>`](conditionals.md#ispropertyavailable) | Named property exists on the parameter | Checks for an array key, a getter, or a public property; does not test the value |
 | [`<isNotPropertyAvailable>`](conditionals.md#isnotpropertyavailable) | Named property does not exist | Inverse of `<isPropertyAvailable>` |
 | [`<isNull>`](conditionals.md#isnull) | Property value is `null` | |
 | [`<isNotNull>`](conditionals.md#isnotnull) | Property value is not `null` | |
 | [`<isEmpty>`](conditionals.md#isempty) | Property is `null`, `""`, or `0` | Also matches empty arrays and `Countable` with count 0 |
 | [`<isNotEmpty>`](conditionals.md#isnotempty) | Property is not empty | Inverse of `<isEmpty>` |
-| [`<isEqual>`](conditionals.md#isequal) | Property equals `compareValue` or `compareProperty` | String or numeric comparison |
-| [`<isNotEqual>`](conditionals.md#isnotequalh) | Property does not equal the compare target | Inverse of `<isEqual>` |
-| [`<isGreaterThan>`](conditionals.md#isgreaterthan) | Property is numerically greater than `compareValue` or `compareProperty` | |
+| [`<isEqual>`](conditionals.md#isequal) | Property equals `compareValue` or `compareProperty` | Numeric when both values are numeric, string otherwise |
+| [`<isNotEqual>`](conditionals.md#isnotequal) | Property does not equal the compare target | Inverse of `<isEqual>` |
+| [`<isGreaterThan>`](conditionals.md#isgreaterthan) | Property is greater than `compareValue` or `compareProperty` | Numeric when both values are numeric, string order otherwise |
 | [`<isGreaterEqual>`](conditionals.md#isgreaterequal) | Property is greater than or equal to the compare target | |
-| [`<isLessThan>`](conditionals.md#islessthan) | Property is numerically less than the compare target | |
+| [`<isLessThan>`](conditionals.md#islessthan) | Property is less than the compare target | |
 | [`<isLessEqual>`](conditionals.md#islessequal) | Property is less than or equal to the compare target | |
 | [`<iterate>`](iterate.md) | Iterates over a `List`-valued property | Repeats its body for each element; supports `open`, `close`, `conjunction` |
 
@@ -88,6 +97,7 @@ Because `$sortColumn$` is injected verbatim into the SQL string, validate or whi
 
 ## Further Reading
 
+- [MyBatis elements](mybatis.md) — `if`, `choose`, `where`, `set`, `trim`, `foreach`, `bind`, `sql`, `include`, and the expression language
 - [dynamic tag reference](dynamic.md) — full attribute list and nesting rules
 - [Conditional tags reference](conditionals.md) — all 14 condition tags with attribute tables and examples
 - [iterate tag reference](iterate.md) — looping over list-valued parameters
@@ -100,4 +110,4 @@ Because `$sortColumn$` is injected verbatim into the SQL string, validate or whi
 
 - [Statements overview](../statements/README.md) — where dynamic SQL is embedded
 - [Inline Parameters](../mappings/inline-parameters.md) — `#property#` and `$property$` syntax
-- [parameterMap reference](../mappings/parameter-map.md) — explicit parameter mapping as an alternative to inline params
+- [parameterMap reference](../mappings/parameterMap.md) — explicit parameter mapping as an alternative to inline params

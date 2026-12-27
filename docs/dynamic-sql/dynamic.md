@@ -37,8 +37,11 @@ When all three properties are empty the `WHERE` keyword does not appear. When on
 | Attribute | Required | Description |
 |---|---|---|
 | `prepend` | No | SQL text prepended before the first contributing child's output. Omitted entirely when no child contributes. Common values: `WHERE`, `SET`, `AND`, `OR`. |
+| `open` | No | Text placed before the contents, after `prepend`. |
+| `close` | No | Text placed after the contents. |
+| `removeFirstPrepend` | No | `true` or `false` (default `true`). `true` makes the first contributing child omit its `prepend`. |
 
-`dynamic` has no `property`, `compareValue`, or other conditional attributes. Conditionality belongs to the child tags ([`isNotNull`](README.md#null-checks), [`isEqual`](README.md#comparisons), [`iterate`](README.md#iterate), etc.).
+`dynamic` has no `property`, `compareValue`, or other conditional attributes. Conditionality belongs to the child tags ([`isNotNull`](conditionals.md#isnotnull), [`isEqual`](conditionals.md#isequal), [`iterate`](iterate.md), etc.).
 
 ---
 
@@ -110,23 +113,23 @@ A statement body can contain multiple `dynamic` elements. Each manages its own p
 The `SET` block and the `WHERE` block each suppress their own first-child prepend independently. If `status` and `total` are both set but `shippedAt` is null, the output is:
 
 ```sql
-UPDATE orders SET status = ?, total = ? WHERE id = ?
+UPDATE orders SET status = ? , total = ? WHERE id = ?
 ```
 
-If none of the `SET` properties are provided, neither `SET` nor any column assignment appears — producing a no-op update that the calling code should guard against.
+If none of the `SET` properties are provided, neither `SET` nor any column assignment appears. The SQL is `UPDATE orders WHERE id = ?`, which the database rejects. The calling code supplies at least one `SET` property.
 
 ---
 
 ## Dynamic Column Selection
 
-A `dynamic` element without a `prepend` attribute acts as a pure conditional grouping container. This is useful for building a dynamic column list.
+A `dynamic` element without a `prepend` attribute groups conditional tags. With `removeFirstPrepend="false"` every contributing child keeps its `prepend`, which builds a dynamic column list.
 
 ```xml
 <select id="getReport" parameterClass="Application\Model\ReportOptions"
         resultClass="array">
     SELECT
         id
-        <dynamic>
+        <dynamic removeFirstPrepend="false">
             <isEqual prepend="," property="includeEmail" compareValue="true">
                 email
             </isEqual>
@@ -141,7 +144,15 @@ A `dynamic` element without a `prepend` attribute acts as a pure conditional gro
 </select>
 ```
 
-Each `isEqual` child emits its comma-prefixed column only when the corresponding flag equals `true`. The `dynamic` wrapper itself emits no extra text. The first contributing child's `,` prepend is still suppressed within the dynamic scope, which would produce an invalid column list here — so when using a `dynamic` block for column lists without a `prepend`, ensure the static SQL always supplies at least one column before the block (as shown with `id` above) so that the first contributing child's `,` is preserved correctly.
+Each `isEqual` child emits its comma-prefixed column only when the corresponding flag is the boolean `true` or the string `"true"`. The `dynamic` wrapper itself emits no extra text. The static SQL supplies the first column, `id`, so every comma follows a column.
+
+| `includeEmail` | `includeName` | `includeBalance` | SQL |
+|---|---|---|---|
+| `true` | `true` | `false` | `SELECT id , email , name FROM account` |
+| `false` | `true` | `false` | `SELECT id , name FROM account` |
+| `false` | `false` | `false` | `SELECT id FROM account` |
+
+Without `removeFirstPrepend="false"` the first contributing child omits its comma, and the SQL is `SELECT id email , name FROM account`.
 
 ---
 
@@ -189,7 +200,7 @@ Mapping:
 </select>
 ```
 
-PHP usage via [`TSqlMapGateway`](../statements/README.md#tsqlmapgateway):
+PHP usage via [`TSqlMapGateway`](../statements/select.md#gateway-methods):
 
 ```php
 $search = new ProductSearch();
@@ -213,7 +224,7 @@ SELECT id, name, price, category_id FROM product ORDER BY name
 ## See Also
 
 - [Dynamic SQL Overview](README.md) — index of all conditional tags and inline substitution tokens
-- [isNotNull / isNull](README.md#null-checks) — conditional inclusion based on null property values
-- [isNotEmpty / isEmpty](README.md#empty-checks) — conditional inclusion based on empty property values
-- [isEqual / isNotEqual](README.md#comparisons) — conditional inclusion based on value comparisons
-- [iterate](README.md#iterate) — repeating SQL fragments over list and array properties
+- [isNotNull / isNull](conditionals.md#isnull) — conditional inclusion based on null property values
+- [isNotEmpty / isEmpty](conditionals.md#isempty) — conditional inclusion based on empty property values
+- [isEqual / isNotEqual](conditionals.md#isequal) — conditional inclusion based on value comparisons
+- [iterate](iterate.md) — repeating SQL fragments over list and array properties

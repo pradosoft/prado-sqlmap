@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<configuration>
+
+	<properties resource="mybatis.properties">
+		<property name="author.table" value="author"/>
+	</properties>
+
+	<settings>
+		<setting name="mapUnderscoreToCamelCase" value="true"/>
+		<setting name="autoMappingBehavior" value="PARTIAL"/>
+		<setting name="useGeneratedKeys" value="true"/>
+	</settings>
+
+	<typeAliases>
+		<typeAlias alias="Author" type="TMyBatisConfigAuthor"/>
+		<typeAlias type="TMyBatisConfigPost"/>
+	</typeAliases>
+
+	<typeHandlers>
+		<typeHandler handler="TMyBatisConfigYesNoHandler" javaType="yesno" jdbcType="CHAR"/>
+	</typeHandlers>
+
+	<environments default="test">
+		<environment id="other">
+			<dataSource type="POOLED">
+				<property name="dsn" value="mysql:host=other;dbname=other"/>
+			</dataSource>
+		</environment>
+		<environment id="test">
+			<transactionManager type="JDBC"/>
+			<dataSource type="POOLED">
+				<property name="dsn" value="${db.dsn}"/>
+				<property name="username" value="${db.user}"/>
+				<property name="password" value="secret"/>
+			</dataSource>
+		</environment>
+	</environments>
+
+	<databaseIdProvider type="DB_VENDOR">
+		<property name="sqlite" value="lite"/>
+	</databaseIdProvider>
+
+	<mappers>
+		<mapper resource="mybatis-result.xml"/>
+		<mapper class="TMyBatisConfigAuthorMapper"/>
+	</mappers>
+
+</configuration>

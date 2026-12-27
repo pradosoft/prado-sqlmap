@@ -98,13 +98,21 @@ src/Data/SqlMap/
 │   ├── TSqlMapCache.php / TSqlMapPagedList.php
 │   ├── TPropertyAccess.php / TObjectProxy.php / TLazyLoadList.php
 │   └── T*Exception.php     — domain-specific exceptions
+├── Mapper/                 — MyBatis mapper interfaces (2.0)
+│   ├── TMapperProxy.php                — executes the statement of an interface method; generates the implementing class
+│   └── TMapperStatement.php / TMapperSelect/Insert/Update/Delete.php  — statement attributes
+├── Scripting/              — MyBatis and iBATIS dynamic SQL (2.0)
+│   ├── TXmlScriptBuilder.php           — statement body XML → ISqlNode tree
+│   ├── T*SqlNode.php                   — if, choose, trim, where, set, foreach, bind, iBATIS conditional and iterate nodes
+│   ├── TDynamicContext.php             — bindings and SQL buffer of one evaluation
+│   └── TExpressionParser.php / TExpressionEvaluator.php  — OGNL-subset expressions
 └── Statements/             — statement execution engine
     ├── TMappedStatement.php            — base mapped statement executor
     ├── TSelectMappedStatement.php / TInsertMappedStatement.php / …
     ├── TCachingStatement.php           — cache-aware select wrapper
     ├── TPreparedStatement.php / TPreparedCommand.php
     ├── TPreparedStatementFactory.php
-    ├── TSimpleDynamicSql.php / TStaticSql.php
+    ├── TSimpleDynamicSql.php / TStaticSql.php / TDynamicSql.php
     ├── TSqlMapObjectCollectionTree.php — groupBy result tree builder
     └── TPostSelectBinding.php / TResultSet*.php
 ```
@@ -164,7 +172,7 @@ tests/
 - **`composer.json` `extra.prado`** (Prado 4.4) declares `bootstrap`, `error-messages` (`src/Data/SqlMap/DataMapper/messages.txt`), and `class-map` (`config/classes.json`, short name → FQCN for XML `class="TSqlMapConfig"` style references). Keep the legacy top-level `extra.bootstrap` for Prado 4.3. Add new classes to `config/classes.json`.
 - **`if` statements** always use a block (`{}`), never a single-line body.
 - **Backward compatibility** — all changes must be backward compatible for point releases.
-- **`@since` tag** — use the next release version when adding new methods or classes; omit the method tag when it matches the class tag. Check prado's `CLAUDE.md` for the current next-release version number.
+- **`@since` tag** — use the next release version when adding new methods or classes; omit the method tag when it matches the class tag. Check prado's `CLAUDE.md` for the current next-release version number. Code added in the package's own 2.0 line uses `@since 2.0.0 (prado-sqlmap)`.
 - **Package version** — `TSqlMapManager::VERSION` is the package version. Bump it with each release; `TSqlMapConfig` discards cached managers built by another version.
 - **Uniform Access Principal / Self Encapsulation** required — access own properties via getters/setters, not raw `$this->_prop`.
 - **Error codes** for PRADO exceptions are defined in `src/Data/SqlMap/DataMapper/messages.txt`.

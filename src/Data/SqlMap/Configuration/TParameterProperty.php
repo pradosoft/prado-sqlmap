@@ -35,6 +35,20 @@ class TParameterProperty extends \Prado\TComponent
 	private $_dbType;
 	private $_property;
 	private $_nullValue;
+	private $_mode;
+	private $_numericScale;
+
+	/**
+	 * PDO parameter types for JDBC type names.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public const JDBC_TYPES = [
+		'TINYINT' => 'PDO::PARAM_INT', 'SMALLINT' => 'PDO::PARAM_INT', 'INTEGER' => 'PDO::PARAM_INT', 'BIGINT' => 'PDO::PARAM_INT',
+		'BOOLEAN' => 'PDO::PARAM_BOOL', 'BIT' => 'PDO::PARAM_BOOL',
+		'BINARY' => 'PDO::PARAM_LOB', 'VARBINARY' => 'PDO::PARAM_LOB', 'LONGVARBINARY' => 'PDO::PARAM_LOB', 'BLOB' => 'PDO::PARAM_LOB',
+		'CHAR' => 'PDO::PARAM_STR', 'VARCHAR' => 'PDO::PARAM_STR', 'LONGVARCHAR' => 'PDO::PARAM_STR',
+		'NCHAR' => 'PDO::PARAM_STR', 'NVARCHAR' => 'PDO::PARAM_STR', 'CLOB' => 'PDO::PARAM_STR', 'NCLOB' => 'PDO::PARAM_STR',
+	];
 
 	/**
 	 * @return string class name of a custom type handler.
@@ -133,6 +147,110 @@ class TParameterProperty extends \Prado\TComponent
 		$this->_nullValue = $value;
 	}
 
+	/**
+	 * @return ?string the type of the parameter, the same as {@see getType}.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getJavaType()
+	{
+		return $this->getType();
+	}
+
+	/**
+	 * Sets the type of the parameter by its MyBatis attribute name.
+	 * @param string $value the type of the parameter, the same as {@see setType}.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setJavaType($value)
+	{
+		$this->setType($value);
+	}
+
+	/**
+	 * @return ?string the database type, the same as {@see getDbType}.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getJdbcType()
+	{
+		return $this->getDbType();
+	}
+
+	/**
+	 * Sets the database type from a JDBC type name.
+	 *
+	 * | JDBC type | DbType |
+	 * |---|---|
+	 * | `TINYINT`, `SMALLINT`, `INTEGER`, `BIGINT` | `PDO::PARAM_INT` |
+	 * | `BOOLEAN`, `BIT` | `PDO::PARAM_BOOL` |
+	 * | `BINARY`, `VARBINARY`, `LONGVARBINARY`, `BLOB` | `PDO::PARAM_LOB` |
+	 * | `CHAR`, `VARCHAR`, `LONGVARCHAR`, `NCHAR`, `NVARCHAR`, `CLOB`, `NCLOB` | `PDO::PARAM_STR` |
+	 * | any other name | the name, which binds with the type of the value |
+	 *
+	 * @param string $value JDBC type name.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setJdbcType($value)
+	{
+		$this->setDbType(self::JDBC_TYPES[strtoupper((string) $value)] ?? $value);
+	}
+
+	/**
+	 * @return ?string the parameter mode.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getMode()
+	{
+		return $this->_mode;
+	}
+
+	/**
+	 * The parameter mode is stored for MyBatis mapper files. Every parameter binds as an input.
+	 * @param string $value the parameter mode: `IN`, `OUT`, or `INOUT`.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setMode($value)
+	{
+		$this->_mode = $value;
+	}
+
+	/**
+	 * @return ?string the parameter mode, the same as {@see getMode}.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getDirection()
+	{
+		return $this->getMode();
+	}
+
+	/**
+	 * Sets the parameter mode by its iBATIS attribute name.
+	 * @param string $value the parameter mode, the same as {@see setMode}.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setDirection($value)
+	{
+		$this->setMode($value);
+	}
+
+	/**
+	 * @return ?int the number of decimal places of a numeric parameter.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getNumericScale()
+	{
+		return $this->_numericScale;
+	}
+
+	/**
+	 * A float value is rounded to the numeric scale before it binds.
+	 * @param int|string $value the number of decimal places of a numeric parameter.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setNumericScale($value)
+	{
+		$this->_numericScale = ($value === null || $value === '') ? null : (int) $value;
+	}
+
 	protected function _getZappableSleepProps(&$exprops)
 	{
 		parent::_getZappableSleepProps($exprops);
@@ -154,6 +272,12 @@ class TParameterProperty extends \Prado\TComponent
 		}
 		if ($this->_nullValue === null) {
 			$exprops[] = "\0$cn\0_nullValue";
+		}
+		if ($this->_mode === null) {
+			$exprops[] = "\0$cn\0_mode";
+		}
+		if ($this->_numericScale === null) {
+			$exprops[] = "\0$cn\0_numericScale";
 		}
 	}
 }

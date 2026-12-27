@@ -40,8 +40,9 @@ Used when the database provides a sequence whose next value must be fetched befo
 
 | Attribute | Required | Default | Description |
 |---|---|---|---|
-| `property` | Yes | — | Property name on the parameter object that receives the generated key value. |
+| `property` | No | — | Property name on the parameter object that receives the generated key value. `keyProperty` is the same attribute. Without it, `insert()` still returns the key. |
 | `type` | No | `post` | Execution order relative to the `INSERT`. `pre` runs before; `post` runs after. |
+| `order` | No | — | `BEFORE` is `type="pre"`. `AFTER` is `type="post"`. |
 | `resultClass` | No | — | PHP type or class to map the key value into (e.g., `int`, `string`). When omitted, the raw PDO value is used. |
 
 All other attributes of a statement (`id`, `parameterClass`, `resultMap`, `cacheModel`, etc.) are inherited from [`TSqlMapStatement`](../../src/Data/SqlMap/Configuration/TSqlMapSelectKey.php) but are not applicable to `<selectKey>`. The `extends` attribute is explicitly unsupported and throws a configuration exception.
@@ -82,7 +83,7 @@ The key value is not available as an inline parameter inside the `INSERT` SQL be
 
 ## Return value
 
-[`TSqlMapGateway::insert()`](../api/TSqlMapGateway.md) returns the key value produced by `<selectKey>`. If no `<selectKey>` is defined on the `<insert>`, `insert()` returns `null`.
+[`TSqlMapGateway::insert()`](../../src/Data/SqlMap/TSqlMapGateway.php) returns the key value produced by `<selectKey>`. If no `<selectKey>` is defined on the `<insert>`, `insert()` returns `null`. With `useGeneratedKeys` set to `true` on the statement or in the [settings](../mybatis.md#settings), it returns the last insert ID of the connection.
 
 ```php
 $category = new Category();
@@ -100,5 +101,5 @@ $id = $gateway->insert('InsertCategory', $category);
 ## See also
 
 - [insert](insert.md) — the parent element that contains `<selectKey>`
-- [Inline Parameters](../configuration/inline-parameters.md) — `#property#` syntax used to reference pre-generated keys inside INSERT SQL
-- [TSqlMapGateway](../api/TSqlMapGateway.md) — `insert()` return value and gateway API
+- [Inline Parameters](../mappings/inline-parameters.md) — `#property#` syntax used to reference pre-generated keys inside INSERT SQL
+- [TSqlMapGateway](../../src/Data/SqlMap/TSqlMapGateway.php) — `insert()` return value and gateway API

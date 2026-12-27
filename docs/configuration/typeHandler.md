@@ -2,7 +2,7 @@
 
 # typeHandler
 
-A `typeHandler` registers a custom PHP class that converts values between PHP and database column representations for non-standard or specially handled types. The framework applies the handler automatically wherever the matching `dbType` or handler class is referenced in a result map, parameter map, or inline parameter.
+A `typeHandler` registers a custom PHP class that converts values between PHP and database column representations for non-standard or specially handled types. The framework applies the handler wherever a result map, parameter map, or inline parameter names the handler in `typeHandler`, or has a `type` equal to the `type` of the handler.
 
 ---
 
@@ -14,7 +14,7 @@ Extend [`TSqlMapTypeHandler`](../../src/Data/SqlMap/DataMapper/TSqlMapTypeHandle
 |---|---|---|
 | `getParameter($object)` | PHP → DB | Returns the value to bind as a statement parameter. |
 | `getResult($string)` | DB → PHP | Converts the raw column value to a PHP value. |
-| `createNewInstance($row = null)` | XML config / null handling | Returns a typed default used when the column value equals `nullValue`. |
+| `createNewInstance($row = null)` | Result object | Creates the result object for a `resultClass`, `listClass`, or result map `class` equal to the `type` of the handler. |
 
 ### Example: OuiNonBoolHandler
 
@@ -44,7 +44,7 @@ class OuiNonBoolHandler extends TSqlMapTypeHandler
     }
 
     /**
-     * Returns the default PHP value used when the column matches nullValue.
+     * Creates the result for a resultClass that names the type of this handler.
      */
     public function createNewInstance($row = null): bool
     {
@@ -73,17 +73,7 @@ Register a handler inside the `<typeHandlers>` block of your `sqlMapConfig` file
 
 ### In a mapping file
 
-A `<typeHandler>` (or `<typeAlias>`) element may appear inside the `<sqlMap>` root element of an individual mapping file. Its scope is limited to that file.
-
-```xml
-<sqlMap namespace="Account">
-    <typeHandlers>
-        <typeHandler class="App\TypeHandlers\OuiNonBoolHandler" dbType="OUINON" />
-    </typeHandlers>
-
-    <!-- statements, resultMaps, etc. -->
-</sqlMap>
-```
+A `<typeHandler>` element in a mapping file is not loaded. Register the handler in the config file or [programmatically](#programmatic-registration).
 
 ---
 
@@ -91,8 +81,12 @@ A `<typeHandler>` (or `<typeAlias>`) element may appear inside the `<sqlMap>` ro
 
 | Attribute | Required | Description |
 |---|---|---|
-| `class` | Yes | Fully qualified PHP class name of the `TSqlMapTypeHandler` subclass. |
-| `dbType` | No | Logical database type label used to look up this handler. Must match the `dbType` specified in result/parameter map entries. Defaults to `"NULL"` when omitted. |
+| `class` | Yes, without `handler` | Fully qualified PHP class name of the `TSqlMapTypeHandler` subclass. |
+| `type` | No | Name that result and parameter properties match with their `type`. The registry indexes the handler by this name. Defaults to the class name. |
+| `dbType` | No | Database type label of the handler. `TSqlMapTypeHandlerRegistry::getDbTypeHandler()` finds the handler by it. Result and parameter mapping do not look up a handler by `dbType`. Defaults to `"NULL"` when omitted. |
+| `handler`, `javaType`, `jdbcType` | No | MyBatis form. `handler` is the class, `javaType` is the `type`, and `jdbcType` is the `dbType`. |
+
+A handler registered with a `type` that another handler has replaces that handler.
 
 ---
 
@@ -100,35 +94,45 @@ A `<typeHandler>` (or `<typeAlias>`) element may appear inside the `<sqlMap>` ro
 
 ### In a result map
 
-Reference the handler's `dbType` in a [`<result>`](../mappings/resultMap.md) element via the `dbType` attribute:
+Name the handler class in the `typeHandler` attribute of a [`<result>`](../mappings/resultMap.md) element:
 
 ```xml
 <resultMap id="AccountResult" class="Account">
-    <result property="active" column="ACTIVE" dbType="OUINON" />
+    <result property="active" column="ACTIVE"
+            typeHandler="App\TypeHandlers\OuiNonBoolHandler" />
 </resultMap>
 ```
 
+| Attribute of `<result>` or `<parameter>` | Handler applied |
+|---|---|
+| `typeHandler` names a registered `type` | The registered handler. |
+| `typeHandler` names an unregistered class | A new instance of the class. |
+| `type` equals a registered `type`, no `typeHandler` | The registered handler. |
+| `dbType` only | None. |
+
 ### In a parameter map
 
-Reference the handler's `dbType` in a [`<parameter>`](../mappings/parameterMap.md) element:
+Name the handler class in the `typeHandler` attribute of a [`<parameter>`](../mappings/parameterMap.md) element:
 
 ```xml
 <parameterMap id="AccountParam" class="Account">
-    <parameter property="active" dbType="OUINON" />
+    <parameter property="active"
+               typeHandler="App\TypeHandlers\OuiNonBoolHandler" />
 </parameterMap>
 ```
 
 ### In inline parameters
 
-Specify the `dbType` as the second token in an inline parameter expression:
+Add `typeHandler=` to an inline parameter expression:
 
 ```xml
 <insert id="insertAccount" parameterClass="Account">
-    INSERT INTO account (active) VALUES (#active:OUINON#)
+    INSERT INTO account (active)
+    VALUES (#active,typeHandler=App\TypeHandlers\OuiNonBoolHandler#)
 </insert>
 ```
 
-The full inline syntax is `#property:dbType:nullValue#`. Only `property` is required; `dbType` and `nullValue` are optional.
+The inline syntax is `#property:dbType:nullValue,name=value#`. Only `property` is required. Each `name=value` pair sets an attribute of the parameter, such as `type` or `typeHandler`. See [Inline Parameters](../mappings/inline-parameters.md).
 
 ---
 
@@ -158,7 +162,7 @@ $handler = $manager->getTypeHandlers()->getDbTypeHandler('OUINON');
 ## See also
 
 - [`TSqlMapTypeHandler`](../../src/Data/SqlMap/DataMapper/TSqlMapTypeHandler.php) — abstract base class with `getParameter`, `getResult`, and `createNewInstance`.
-- [`TSqlMapTypeHandlerRegistry`](../../src/Data/SqlMap/DataMapper/TSqlMapTypeHandlerRegistry.php) — registry that stores and resolves handlers by type or dbType.
-- [resultMap](../mappings/resultMap.md) — where `dbType` references a handler during result row mapping.
-- [parameterMap](../mappings/parameterMap.md) — where `dbType` references a handler during parameter binding.
-- [sqlMapConfig](sqlMapConfig.md) — top-level configuration file that hosts the `<typeHandlers>` block.
+- [`TSqlMapTypeHandlerRegistry`](../../src/Data/SqlMap/DataMapper/TSqlMapTypeHandlerRegistry.php) — registry that stores handlers by type.
+- [resultMap](../mappings/resultMap.md) — where `typeHandler` or `type` selects a handler during result row mapping.
+- [parameterMap](../mappings/parameterMap.md) — where `typeHandler` or `type` selects a handler during parameter binding.
+- [sqlMapConfig](README.md) — top-level configuration file that hosts the `<typeHandlers>` block.

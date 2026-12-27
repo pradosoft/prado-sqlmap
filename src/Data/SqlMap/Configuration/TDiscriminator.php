@@ -39,6 +39,7 @@ class TDiscriminator extends \Prado\TComponent
 	private $_mapping;
 	private $_resultMaps = [];
 	private $_subMaps = [];
+	private $_jdbcType;
 
 	/**
 	 * @return string the name of the column in the result set from which the
@@ -76,6 +77,44 @@ class TDiscriminator extends \Prado\TComponent
 	public function setType($value)
 	{
 		$this->_type = $value;
+	}
+
+	/**
+	 * @return string the type of the discriminator column value, the same as {@see getType}.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getJavaType()
+	{
+		return $this->getType();
+	}
+
+	/**
+	 * Sets the type by its MyBatis attribute name.
+	 * @param string $value the type of the discriminator column value, the same as {@see setType}.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setJavaType($value)
+	{
+		$this->setType($value);
+	}
+
+	/**
+	 * @return ?string the JDBC type of the discriminator column.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getJdbcType()
+	{
+		return $this->_jdbcType;
+	}
+
+	/**
+	 * The JDBC type is stored for MyBatis mapper files and has no effect.
+	 * @param string $value the JDBC type of the discriminator column.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setJdbcType($value)
+	{
+		$this->_jdbcType = $value;
 	}
 
 	/**

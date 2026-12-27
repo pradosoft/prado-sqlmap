@@ -9,7 +9,7 @@ This guide walks through installing the extension, wiring it into a PRADO applic
 ## 1. Install via Composer
 
 ```bash
-composer require prado/prado4-sqlmap
+composer require pradosoft/prado-sqlmap
 ```
 
 The extension registers [`TSqlMapConfig`](../src/Data/SqlMap/TSqlMapConfig.php) as a bootstrap module automatically via the `extra.bootstrap` entry in its `composer.json`.
@@ -25,11 +25,9 @@ Add a `<module>` entry to your application's `application.xml`. At minimum, supp
   <modules>
 
     <!-- Database connection module -->
-    <module
-      id="db"
-      class="Prado\Data\TDataSourceConfig"
-      ConnectionString="sqlite:/path/to/myapp.db"
-    />
+    <module id="db" class="Prado\Data\TDataSourceConfig">
+      <database ConnectionString="sqlite:/path/to/myapp.db" />
+    </module>
 
     <!-- SqlMap module -->
     <module
@@ -56,19 +54,19 @@ Create `protected/SqlMap/sqlmap-config.xml`. This file declares global settings 
 <sqlMapConfig>
 
   <sqlMaps>
-    <sqlMap resource="Application.SqlMap.maps.Person" />
+    <sqlMap resource="maps/Person.xml" />
   </sqlMaps>
 
 </sqlMapConfig>
 ```
 
-The `resource` attribute uses the same dot-notation PRADO path as `ConfigFile`. A plain relative or absolute filesystem path is also accepted.
+The `resource` attribute is a filesystem path. A relative path is resolved from the directory of the config file. The dot-notation PRADO path of `ConfigFile` does not apply to `resource`.
 
 ---
 
 ## 4. Write a mapping file
 
-Create `protected/SqlMap/maps/Person.xml`. This file maps a `SELECT` statement to a PHP class using [`resultClass`](mappings/resultMap.md) and an inline [`#id#`](mappings/inline-params.md) parameter.
+Create `protected/SqlMap/maps/Person.xml`. This file maps a `SELECT` statement to a PHP class using [`resultClass`](mappings/resultMap.md) and an inline [`#id#`](mappings/inline-parameters.md) parameter.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -89,7 +87,7 @@ Create `protected/SqlMap/maps/Person.xml`. This file maps a `SELECT` statement t
 </sqlMap>
 ```
 
-`resultClass` names a PHP class whose public properties (or getter/setter pairs) match the column aliases returned by the query. The `#id#` token binds the parameter value as a PDO prepared-statement placeholder.
+`resultClass` names a PHP class whose public properties (or getter/setter pairs) match the column aliases returned by the query. A typed public property needs a default value. A typed property without one is uninitialized and cannot be filled. The `#id#` token binds the parameter value as a PDO prepared-statement placeholder.
 
 A minimal model class:
 
@@ -99,10 +97,10 @@ namespace App\Model;
 
 class Person
 {
-    public int    $id;
-    public string $firstName;
-    public string $lastName;
-    public string $email;
+    public ?int   $id        = null;
+    public string $firstName = '';
+    public string $lastName  = '';
+    public string $email     = '';
 }
 ```
 
@@ -118,7 +116,7 @@ use Prado\Prado;
 
 /** @var \Prado\Data\SqlMap\TSqlMapConfig $module */
 $module  = Prado::getApplication()->getModule('sqlmap');
-$gateway = $module->getSqlMapManager()->getSqlMapGateway();
+$gateway = $module->getClient();
 
 // Fetch a single Person by primary key
 /** @var \App\Model\Person|null $person */
@@ -133,7 +131,7 @@ if ($person !== null) {
 $people = $gateway->queryForList('Person.getAllPeople');
 ```
 
-Statement IDs are prefixed with the `namespace` declared in the mapping file (`Person.getPerson`). When no namespace is set the bare `id` is used.
+Both `Person.getPerson` and `getPerson` name the statement. A `<sqlMap>` file registers the bare `id`, and a `Namespace.id` reference resolves to it. See [namespace](configuration/sqlMap.md#namespace).
 
 ---
 

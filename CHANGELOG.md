@@ -4,9 +4,51 @@ All notable changes to this package are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [2.0.0] - Unreleased
 
-First standalone release, planned as 1.0.0, for PRADO 4.4. SqlMap moves out of the PRADO framework (`framework/Data/SqlMap`) into this package. Namespaces and class names are unchanged. The baseline is the framework copy in PRADO `master` at commit `2c7e90da` (2026-10-21), including every SqlMap fix made there through pradosoft/prado#1330. The entries below are differences from that baseline. See the [migration guide](docs/migration.md) for upgrade steps.
+Adopts the formats and features of [MyBatis 3](https://mybatis.org/mybatis-3/), the successor of iBATIS. The iBATIS formats and the 1.x API keep working. See [MyBatis 3 Compatibility](docs/mybatis.md) and [Upgrading from 1.x to 2.0](docs/migration.md#upgrading-from-1x-to-20).
+
+### Added
+
+- Dynamic SQL: `<if>`, `<choose>`, `<when>`, `<otherwise>`, `<trim>`, `<where>`, `<set>`, `<foreach>`, and `<bind>`, with an OGNL-subset expression language. See [MyBatis elements](docs/dynamic-sql/mybatis.md). Classes are in `Prado\Data\SqlMap\Scripting`; `TDynamicSql` builds the prepared statement.
+- The iBATIS dynamic tags (`<dynamic>`, `<isNull>`, `<isEqual>`, `<iterate>`, and the others in [Dynamic SQL](docs/dynamic-sql/README.md)) are evaluated. They were documented and not implemented.
+- `#{property}` and `${expression}` tokens, with the `javaType`, `jdbcType`, `mode`, `numericScale`, and `typeHandler` options. The iBATIS colon form `#property:dbType:nullValue#` is parsed.
+- `<mapper namespace="">` mapping files, `<sql>` fragments, and `<include>` with `<property>`.
+- `<configuration>` files: `<properties resource="">`, `<settings>`, `<typeAliases>`, `<typeHandlers>` with `handler`, `<environments>` with `<dataSource>`, `<databaseIdProvider>`, and `<mappers>`.
+- Settings `cacheEnabled`, `mapUnderscoreToCamelCase`, `autoMappingBehavior`, `useGeneratedKeys`, and `useStatementNamespaces`, through `TSqlMapManager::getSetting()` and `setSetting()`.
+- `databaseId` on statements and `<sql>` fragments. `TSqlMapManager::getDatabaseId()` is the PDO driver name or its `<databaseIdProvider>` alias.
+- Result maps: `<id>`, `<association>`, `<collection>`, `<constructor>`, `<discriminator>` with `<case>`, `autoMapping`, `columnPrefix`, and `fetchType`.
+- Statements: `parameterType`, `resultType`, `useCache`, `flushCache`, `useGeneratedKeys`, `keyProperty`, `keyColumn`; `<selectKey>` with `keyProperty` and `order`; `<cache>` and `<cache-ref>`.
+- `TSqlMapGateway::selectOne()`, `selectList()`, `selectMap()`, `selectCursor()`, `getMapper()`, `beginTransaction()`, `commit()`, and `rollback()`.
+- Mapper interfaces: `TSqlMapGateway::getMapper()` returns an implementation of a PHP interface whose methods execute the statements of its namespace. The attributes `TMapperSelect`, `TMapperInsert`, `TMapperUpdate`, and `TMapperDelete` define statements on the methods. See [Mapper Interfaces](docs/mappers.md).
+- Enum and `DateTimeInterface` parameters and result types. Built-in type aliases `map`, `hashmap`, `hashtable`, `list`, `arraylist`, `collection`, `long`, `short`, `byte`, and `object`.
+- `<typeAlias>` in a mapping file, `<procedure>` as a generic statement, and a `<dataSource>` DSN built from `driver`, `host`, `port`, and `database`.
+- Property paths with bracket indexes, such as `items[0].name`.
+- iBATIS forms that the documentation described and the loader rejected or ignored: `<cacheModel size="">` and `<property name="size">` set `CacheSize`; `readOnly` and `serialize` on `<cacheModel>`, `class` on `<parameterMap>`, `dbType` on `<result>`, and `remapResults` on a statement are accepted; `<subMap>` may be nested in `<discriminator>`; `groupBy` accepts result property names as well as column names.
+
+### Changed
+
+- `TSqlMapManager::VERSION` is `2.0.0`.
+- Statement, result map, parameter map, and cache model names resolve through a namespace. A short name that two namespaces define throws `sqlmap_ambiguous_name`.
+- An unknown element in a statement body throws `sqlmap_unknown_dynamic_element`.
+- The `autoMappingBehavior` setting defaults to `PARTIAL`, as in MyBatis. A result map without nested result maps sets the object properties that match its undeclared columns. `NONE` restores the 1.x behavior.
+- Cache keys include the statement ID.
+- `lazyLoad` applies to a `select` property whose type is `TList`.
+- `TResultMap::createInstanceOfResult()`, `TSqlMapTypeHandlerRegistry::createInstanceOf()`, and `TMappedStatement::fillResultObjectProperty()` take an added optional argument.
+
+### Fixed
+
+- A `groupBy` result map whose list property is null or unreadable collects into an empty array.
+- A result map with `extends` keeps its own result when the parent has a result for the same property. The parent result replaced it.
+- A parameter `nullValue` matches an integer or float value by its string form, so `nullValue="-1"` sends NULL for the integer `-1`.
+- A null parameter with a `type` binds NULL. It was converted to the zero value of the type.
+- The cache key of `queryForMap()` on a cached statement includes the parameter. Calls with different parameters shared one entry.
+- A `select` result property of type `array` loads when the statement has no `listClass`.
+- `TPropertyAccess::has()` returns false for an undefined property of a `TComponent`.
+
+## [1.0.0] - Unreleased
+
+First standalone release for PRADO 4.4. SqlMap moves out of the PRADO framework (`framework/Data/SqlMap`) into this package. Namespaces and class names are unchanged. The baseline is the framework copy in PRADO `master` at commit `2c7e90da` (2026-10-21), including every SqlMap fix made there through pradosoft/prado#1330. The entries below are differences from that baseline. See the [migration guide](docs/migration.md) for upgrade steps.
 
 ### Added
 

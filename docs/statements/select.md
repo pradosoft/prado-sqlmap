@@ -32,7 +32,7 @@ A `<select>` element maps a SQL `SELECT` statement to a named identifier. It ret
 </select>
 ```
 
-The body is the SQL text to execute. [Inline parameters](../dynamic-sql/inline-parameters.md) (`#property#`) and [dynamic SQL](../dynamic-sql/README.md) blocks are both supported.
+The body is the SQL text to execute. [Inline parameters](../mappings/inline-parameters.md) (`#property#`) and [dynamic SQL](../dynamic-sql/README.md) blocks are both supported.
 
 ---
 
@@ -45,10 +45,10 @@ The body is the SQL text to execute. [Inline parameters](../dynamic-sql/inline-p
 | `parameterMap` | No | References a named [`<parameterMap>`](../mappings/parameterMap.md) for explicit column-to-property bindings. Mutually exclusive with `parameterClass` for inline parameters. |
 | `resultClass` | No | PHP class name or primitive alias to use for automatic result mapping. Column names or aliases in the SQL must match property names on the class. |
 | `resultMap` | No | References a named [`<resultMap>`](../mappings/resultMap.md) that defines explicit column-to-property bindings, type handlers, and lazy-load relationships. |
-| `listClass` | No | PHP class name implementing `\ArrayAccess` to use as the result collection. Defaults to `TList` when omitted. |
+| `listClass` | No | PHP class name implementing `\ArrayAccess` to use as the result collection. Defaults to a PHP array when omitted. |
 | `cacheModel` | No | References a named [`<cacheModel>`](../configuration/cacheModel.md). Results are served from cache on subsequent calls until the cache is flushed. |
-| `extends` | No | The `id` of another `<select>` (or `<statement>`) whose SQL body is prepended to this element's SQL body. Used to compose WHERE and ORDER BY clauses on a shared base query. |
-| `remapResults` | No | `true` \| `false`. When `true`, the result map is re-evaluated on every call. Useful when the result set structure can vary between calls (e.g., with dynamic column selection). Defaults to `false`. |
+| `extends` | No | The `id` of another `<select>` (or `<statement>`) in the same mapping file whose SQL body is prepended to this element's SQL body. Used to compose WHERE and ORDER BY clauses on a shared base query. |
+| `remapResults` | No | `true` \| `false`. Accepted and has no effect. Result columns are read from each row on every call. |
 
 ---
 
@@ -58,7 +58,7 @@ All query methods are on [`TSqlMapGateway`](../../src/Data/SqlMap/TSqlMapGateway
 
 ```php
 /** @var \Prado\Data\SqlMap\TSqlMapGateway $gateway */
-$gateway = $this->getModule('sqlmap')->getClient();
+$gateway = $this->getApplication()->getModule('sqlmap')->getClient();
 ```
 
 ### queryForObject
@@ -71,7 +71,7 @@ public function queryForObject(
 ): object|null
 ```
 
-Executes the statement and returns a single populated object. Returns `null` when no row matches.
+Executes the statement and returns a single populated object. Returns `null` when no row matches. When the statement returns several rows, the result is the object of the last row.
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -85,19 +85,25 @@ Executes the statement and returns a single populated object. Returns `null` whe
 public function queryForList(
     string $statementName,
     mixed  $parameter = null,
-    ?TList $result    = null,
+    ?\ArrayAccess $result = null,
     int    $skip      = -1,
     int    $max       = -1
-): TList
+): array|\ArrayAccess
 ```
 
-Executes the statement and returns a `TList` (or the `listClass` collection) of result objects.
+Executes the statement and returns the result objects.
+
+| Condition | Return value |
+|---|---|
+| `$result` is an `\ArrayAccess` object | `$result`, with the result objects appended. |
+| The statement has a `listClass` | A new instance of that class. |
+| Otherwise | A PHP array. |
 
 | Parameter | Type | Description |
 |---|---|---|
 | `$statementName` | `string` | The `id` of the `<select>` statement. |
 | `$parameter` | `mixed` | Input parameter object, array, or scalar. |
-| `$result` | `TList\|null` | An existing list to populate. Pass `null` to create a new one. |
+| `$result` | `\ArrayAccess\|null` | An existing list, such as a `TList`, to populate. Pass `null` to create a new one. |
 | `$skip` | `int` | Number of leading rows to skip. `-1` means no skip. |
 | `$max` | `int` | Maximum number of rows to return. `-1` means no limit. |
 
@@ -111,10 +117,10 @@ public function queryForMap(
     ?string $valueProperty = null,
     int     $skip          = -1,
     int     $max           = -1
-): TMap
+): array
 ```
 
-Executes the statement and returns a `TMap` keyed by the value of `$keyProperty` on each result object. When `$valueProperty` is `null`, the entire result object is stored as the value.
+Executes the statement and returns a PHP array keyed by the value of `$keyProperty` on each result object. When `$valueProperty` is `null`, the entire result object is stored as the value.
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -174,11 +180,11 @@ Use `resultClass` when:
 
 ### resultMap
 
-`resultMap` references a `<resultMap>` element that explicitly binds each column to a property and can specify `dbType`, `nullValue`, `typeHandler`, lazy-loaded sub-selects, and discriminator-based polymorphism.
+`resultMap` references a `<resultMap>` element that explicitly binds each column to a property and can specify `type`, `nullValue`, `typeHandler`, lazy-loaded sub-selects, and discriminator-based polymorphism.
 
 Use `resultMap` when:
 - Column names do not match property names and aliasing is impractical.
-- `nullValue` substitution, custom `typeHandler`, or `dbType` coercion is needed.
+- `nullValue` substitution, custom `typeHandler`, or `type` conversion is needed.
 - The result includes related objects loaded via a sub-select or join.
 
 ```xml
@@ -201,7 +207,7 @@ Use `resultMap` when:
 
 ## Caching
 
-Assign a `cacheModel` attribute to serve repeated queries from an in-memory cache rather than the database.
+Assign a `cacheModel` attribute to serve repeated queries from a cache.
 
 ```xml
 <cacheModel id="account-cache" implementation="LRU">
@@ -218,13 +224,13 @@ Assign a `cacheModel` attribute to serve repeated queries from an in-memory cach
 </select>
 ```
 
-On the first call, results are fetched from the database and stored in the cache under a key derived from the statement id and serialized parameter. Subsequent calls with the same key return the cached value. The cache is invalidated when:
+On the first call, results are fetched from the database and stored in the cache under a key derived from the statement id, the SQL text, and the serialized parameter. Subsequent calls with the same key return the cached value. The cache is invalidated when:
 
-- The `<flushInterval>` duration elapses.
-- Any statement listed in a `<flushOnExecute>` element executes successfully.
+- The `<flushInterval>` duration elapses, for the `Basic` implementation. `LRU` and `FIFO` caches ignore `<flushInterval>`.
+- Any statement listed in a `<flushOnExecute>` element executes successfully. The listed statements must be in the same mapping file as the `<cacheModel>` or in a file loaded earlier.
 - [`TSqlMapGateway::flushCaches()`](../../src/Data/SqlMap/TSqlMapGateway.php) is called explicitly.
 
-See [`<cacheModel>`](../configuration/cacheModel.md) for available `implementation` values (`LRU`, `FIFO`, `MEMORY`, `APPLICATION`) and all child element options.
+See [`<cacheModel>`](../configuration/cacheModel.md) for available `implementation` values (`LRU`, `FIFO`, `Basic`) and all child element options.
 
 ---
 
@@ -255,24 +261,25 @@ The `extends` attribute prepends the SQL body of the referenced statement to the
 </select>
 ```
 
-The child statement inherits the full SQL of the parent. Any attribute set on the child (`resultMap`, `parameterClass`, etc.) overrides the inherited value from the parent.
+The child statement inherits the full SQL of the parent. Attributes are not inherited. Each child declares its own `resultMap`, `parameterClass`, and other attributes. The parent must be in the same mapping file.
 
 ---
 
 ## listClass
 
-By default, `queryForList` returns a PRADO `TList`. Set `listClass` to any PHP class that implements `\ArrayAccess` to use a different collection type.
+By default, `queryForList` returns a PHP array. Set `listClass` to any PHP class that implements `\ArrayAccess` to use a collection object.
 
 | `listClass` value | Behavior |
 |---|---|
-| Omitted | Returns a `TList` instance. |
-| `TList` | Explicit `TList`; identical to omitting the attribute. |
+| Omitted | Returns a native PHP array. |
 | `array` | Returns a native PHP array. |
+| `TList` | Returns a `TList` instance. |
 | Custom class | Instantiates the named class and appends each result object to it. |
 
 ```xml
 <select id="getAllAccountsAsTList"
-        resultClass="TList">
+        resultClass="Account"
+        listClass="TList">
     SELECT Account_Id AS Id, Account_FirstName AS FirstName
     FROM Accounts
     ORDER BY Account_Id
@@ -336,7 +343,7 @@ $account = $gateway->queryForObject('getAccountById', 42);
 
 ### List result
 
-Returns all rows as a `TList` of objects, with optional in-memory offset and limit.
+Returns all rows as an array of objects, with optional offset and limit. The offset and limit are applied in the SQL by the command builder of the driver.
 
 ```xml
 <select id="getAccountsByLastName"
@@ -366,6 +373,6 @@ $page = $gateway->queryForList('getAccountsByLastName', 'Smith', null, 0, 10);
 - [resultMap](../mappings/resultMap.md) — explicit column-to-property binding with type handlers and lazy loading.
 - [parameterMap](../mappings/parameterMap.md) — explicit parameter binding with `dbType` and `nullValue` control.
 - [cacheModel](../configuration/cacheModel.md) — cache configuration, `<flushInterval>`, and `<flushOnExecute>` invalidation.
-- [inline parameters](../dynamic-sql/inline-parameters.md) — `#property#` and `#property:dbType:nullValue#` syntax.
+- [inline parameters](../mappings/inline-parameters.md) — `#property#` and `#property:dbType:nullValue#` syntax.
 - [dynamic SQL](../dynamic-sql/README.md) — conditional SQL blocks (`<dynamic>`, `<isNotNull>`, `<iterate>`, etc.).
 - [insert](insert.md) — DML statement for inserting rows, with optional generated-key retrieval.

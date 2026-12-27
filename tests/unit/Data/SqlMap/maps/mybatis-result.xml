@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<mapper namespace="Blog">
+
+	<cache eviction="FIFO" size="16" flushInterval="90500"/>
+
+	<resultMap id="author" type="Author">
+		<id property="id" column="author_id" javaType="int"/>
+		<result property="username" column="author_username"/>
+	</resultMap>
+
+	<resultMap id="blog" type="TMyBatisConfigBlog">
+		<id property="id" column="blog_id" javaType="int"/>
+		<result property="title" column="blog_title"/>
+		<association property="author" resultMap="author"/>
+		<collection property="posts" ofType="TMyBatisConfigPost">
+			<id property="id" column="post_id" javaType="int"/>
+			<result property="subject" column="post_subject"/>
+			<association property="author" javaType="Author" columnPrefix="post_">
+				<id property="id" column="author_id" javaType="int"/>
+				<result property="username" column="author_username"/>
+			</association>
+			<collection property="tags" ofType="string" javaType="array">
+				<result property="" column="tag_name"/>
+			</collection>
+		</collection>
+	</resultMap>
+
+	<resultMap id="blogExtended" type="TMyBatisConfigBlog" extends="blog">
+		<result property="views" column="blog_views" javaType="int"/>
+	</resultMap>
+
+	<resultMap id="autoAuthor" type="Author">
+		<id property="id" column="author_id" javaType="int"/>
+	</resultMap>
+
+	<resultMap id="strictAuthor" type="Author" autoMapping="false">
+		<id property="id" column="author_id" javaType="int"/>
+	</resultMap>
+
+	<resultMap id="typedAuthor" type="Author">
+		<id property="id" column="author_id" javaType="int"/>
+		<result property="status" column="status" javaType="TMyBatisConfigStatus"/>
+		<result property="level" column="level" javaType="TMyBatisConfigLevel"/>
+		<result property="createdAt" column="created_at" javaType="DateTimeImmutable"/>
+		<result property="active" column="active" javaType="yesno"/>
+	</resultMap>
+
+	<resultMap id="immutable" type="TMyBatisConfigImmutablePost">
+		<constructor>
+			<idArg column="post_id" javaType="int"/>
+			<arg column="post_subject" javaType="string"/>
+		</constructor>
+		<result property="views" column="post_views" javaType="int"/>
+	</resultMap>
+
+	<resultMap id="vehicle" type="TMyBatisConfigVehicle">
+		<id property="id" column="id" javaType="int"/>
+		<result property="kind" column="kind"/>
+		<discriminator javaType="string" column="kind">
+			<case value="car" resultType="TMyBatisConfigCar">
+				<result property="doors" column="doors" javaType="int"/>
+			</case>
+			<case value="truck" resultMap="truck"/>
+		</discriminator>
+	</resultMap>
+
+	<resultMap id="truck" type="TMyBatisConfigTruck" extends="vehicle">
+		<result property="payload" column="payload" javaType="int"/>
+	</resultMap>
+
+	<parameterMap id="authorKey">
+		<parameter property="id" javaType="int" jdbcType="INTEGER" mode="IN"/>
+	</parameterMap>
+
+	<select id="selectBlogs" resultMap="blog">
+		SELECT * FROM ${blog.table} b JOIN ${author.table} a ON a.id = b.author_id
+	</select>
+
+	<select id="selectBlogsExtended" resultMap="blogExtended" useCache="false">SELECT 1</select>
+	<select id="selectAutoAuthors" resultMap="autoAuthor">SELECT 1</select>
+	<select id="selectStrictAuthors" resultMap="strictAuthor">SELECT 1</select>
+	<select id="selectTypedAuthors" resultMap="typedAuthor">SELECT 1</select>
+	<select id="selectImmutable" resultMap="immutable">SELECT 1</select>
+	<select id="selectVehicles" resultMap="vehicle">SELECT 1</select>
+	<select id="selectAuthorClass" resultType="Author">SELECT 1</select>
+	<select id="selectByKey" parameterMap="authorKey" resultMap="author" timeout="30" fetchSize="100" statementType="PREPARED">
+		SELECT * FROM author WHERE id = ?
+	</select>
+
+	<insert id="insertAuthor" useGeneratedKeys="true" keyProperty="id" keyColumn="author_seq">
+		INSERT INTO author (username) VALUES (#{username})
+	</insert>
+
+	<insert id="insertWithKey">
+		<selectKey keyProperty="id" resultType="int" order="BEFORE">SELECT 99</selectKey>
+		INSERT INTO author (id, username) VALUES (#{id}, #{username})
+	</insert>
+
+	<update id="updateAuthor">UPDATE author SET username = #{username} WHERE id = #{id}</update>
+	<update id="touchAuthor" flushCache="false">UPDATE author SET seen = 1 WHERE id = #{id}</update>
+
+</mapper>

@@ -2,7 +2,7 @@
 
 # Statements
 
-SqlMap supports seven statement types for executing SQL: [`select`](select.md), [`insert`](insert.md), [`insertOrIgnore` and `upsert`](upsert.md), [`update`](update.md), [`delete`](delete.md), and [`statement`](statement.md) (generic). The [`selectKey`](insert.md#selectkey) element appears only as a child of `insert`, `insertOrIgnore`, or `upsert` and retrieves generated key values before or after the insert executes.
+SqlMap supports seven statement types for executing SQL: [`select`](select.md), [`insert`](insert.md), [`insertOrIgnore` and `upsert`](upsert.md), [`update`](update.md), [`delete`](delete.md), and [`statement`](#statement) (generic). The [`selectKey`](insert.md#selectkey) element appears only as a child of `insert`, `insertOrIgnore`, or `upsert` and retrieves generated key values before or after the insert executes.
 
 All statement elements share a common set of attributes, and all are defined inside a [mapping file](../mappings/README.md) as children of the root `<sqlMap>` element.
 
@@ -12,21 +12,21 @@ All statement elements share a common set of attributes, and all are defined ins
 
 | Attribute | Type | Required | Description |
 |---|---|---|---|
-| `id` | string | yes | Unique identifier within the namespace; used to look up the statement via [`TSqlMapGateway`](../api/TSqlMapGateway.md). |
+| `id` | string | yes | Unique identifier within the namespace; used to look up the statement via [`TSqlMapGateway`](../../src/Data/SqlMap/TSqlMapGateway.php). |
 | `parameterClass` | string | no | Fully qualified PHP class name (or primitive alias) of the parameter object. Shorthand when no explicit `parameterMap` is needed. |
-| `parameterMap` | string | no | Reference to a named [`<parameterMap>`](../mappings/parameter-map.md); takes precedence over `parameterClass` when both are present. |
+| `parameterMap` | string | no | Reference to a named [`<parameterMap>`](../mappings/parameterMap.md); takes precedence over `parameterClass` when both are present. |
 | `resultClass` | string | no | PHP class name (or primitive alias) of each result row object. Shorthand when no explicit `resultMap` is needed. |
-| `resultMap` | string | no | Reference to a named [`<resultMap>`](../mappings/result-map.md) for full column-to-property control. |
+| `resultMap` | string | no | Reference to a named [`<resultMap>`](../mappings/resultMap.md) for full column-to-property control. |
 | `listClass` | string | no | PHP class that implements `ArrayAccess` to collect multi-row results; defaults to a plain PHP array. |
-| `cacheModel` | string | no | Reference to a named [`<cacheModel>`](../configuration/cache-model.md) that caches query results. Applicable to `select` and `statement` only. |
-| `extends` | string | no | `id` of another statement whose SQL body this statement inherits and can append to. See [Extends](#extends). |
-| `remapResults` | bool | no | When `true`, the result map is re-evaluated on every execution instead of being cached after the first call. Useful when result columns change dynamically. |
+| `cacheModel` | string | no | Reference to a named [`<cacheModel>`](../configuration/cacheModel.md) A `select` caches its results in it. An `insert`, `insertOrIgnore`, `upsert`, `update`, or `delete` flushes it. No effect on `statement` and `procedure`. |
+| `extends` | string | no | `id` of another statement in the same mapping file whose SQL body this statement inherits and can append to. See [Extends](#extends). |
+| `remapResults` | bool | no | Accepted and has no effect. Result columns are read from each row on every execution. |
 
 ---
 
 ## Statement Types
 
-| Type | [`TSqlMapGateway`](../api/TSqlMapGateway.md) methods | Key feature |
+| Type | [`TSqlMapGateway`](../../src/Data/SqlMap/TSqlMapGateway.php) methods | Key feature |
 |---|---|---|
 | [`select`](select.md) | `queryForObject`, `queryForList`, `queryForMap`, `queryForPagedList` | Reads rows; result mapping applied; supports caching. |
 | [`insert`](insert.md) | `insert` | Writes one row; optional `<selectKey>` child returns the generated key. |
@@ -34,8 +34,8 @@ All statement elements share a common set of attributes, and all are defined ins
 | [`upsert`](upsert.md) | `insert` | Writes one row, or updates the row it conflicts with. |
 | [`update`](update.md) | `update` | Modifies rows; returns affected-row count. |
 | [`delete`](delete.md) | `delete` | Removes rows; returns affected-row count. |
-| [`statement`](statement.md) | `queryForObject`, `queryForList`, `insert`, `update`, `delete` | Generic; use when the DML type is variable or unknown at mapping time. |
-| [`procedure`](#procedure) | same as `statement` | Calls a stored procedure via PDO; maps IN/OUT parameters. |
+| [`statement`](#statement) | `queryForObject`, `queryForList`, `insert`, `update`, `delete` | Generic; use when the DML type is variable or unknown at mapping time. |
+| [`procedure`](#procedure) | same as `statement` | Calls a stored procedure. Every parameter is an input. |
 
 ---
 
@@ -54,38 +54,68 @@ The `extends` attribute lets one statement inherit the SQL body of another and a
 
 <!-- Adds a WHERE clause -->
 <select id="selectAccountById"
-        extends="selectAccountBase">
+        extends="selectAccountBase"
+        parameterClass="Account"
+        resultMap="account-result">
     WHERE acc_id = #id#
 </select>
 
 <!-- Adds a different WHERE clause -->
 <select id="selectAccountByEmail"
-        extends="selectAccountBase">
+        extends="selectAccountBase"
+        parameterClass="Account"
+        resultMap="account-result">
     WHERE acc_email = #emailAddress#
 </select>
 ```
 
 `selectAccountById` and `selectAccountByEmail` each prepend the SQL from `selectAccountBase` before their own body. The base statement itself may also be executed standalone if it carries its own `id`.
 
+| Rule | Detail |
+|---|---|
+| Inherited | The SQL body of the parent. |
+| Not inherited | Attributes such as `resultMap`, `resultClass`, `parameterClass`, and `cacheModel`. Each statement declares its own. |
+| Parent location | The same mapping file. |
+
+---
+
+## statement
+
+The `<statement>` element holds any SQL. It takes the [common attributes](#common-attributes) and runs through any gateway method. A `cacheModel` attribute on a `<statement>` has no effect.
+
+```xml
+<statement id="truncateLog">
+    DELETE FROM audit_log
+</statement>
+```
+
 ---
 
 ## procedure
 
-The `<procedure>` element calls a stored procedure. It behaves like `<statement>` but signals the driver to use a procedure-call syntax. Parameter direction (IN, OUT, INOUT) is declared in the referenced [`<parameterMap>`](../mappings/parameter-map.md) using the `direction` attribute on each `<parameter>`.
+The `<procedure>` element calls a stored procedure. It loads as a [`<statement>`](#statement). Its SQL is the call syntax of the database. Every parameter binds as an input. The `direction` attribute of a [`<parameter>`](../mappings/parameterMap.md) is stored and has no effect. Output parameter values are not read back.
 
 ```xml
 <parameterMap id="swapEmailsParam" class="object">
-    <parameter property="email1" column="email1" direction="InOut"/>
-    <parameter property="email2" column="email2" direction="InOut"/>
+    <parameter property="email1" column="email1"/>
+    <parameter property="email2" column="email2"/>
 </parameterMap>
 
 <procedure id="swapAccountEmails"
            parameterMap="swapEmailsParam">
-    {call swap_emails(?,?)}
+    CALL swap_emails(?, ?)
 </procedure>
 ```
 
 Call through the gateway with any method appropriate to the procedure's return behavior (`queryForObject`, `queryForList`, `insert`, etc.).
+
+## MyBatis 3 Attributes and Methods
+
+Statements accept the MyBatis 3 attributes `parameterType`, `resultType`, `databaseId`, `useCache`, `flushCache`, `useGeneratedKeys`, `keyProperty`, and `keyColumn`. See [Statement Attributes](../mybatis.md#statement-attributes).
+
+`TSqlMapGateway` adds `selectOne()`, `selectList()`, `selectMap()`, `selectCursor()`, `getMapper()`, `beginTransaction()`, `commit()`, and `rollback()`. See [API](../mybatis.md#api) and [Mapper Interfaces](../mappers.md).
+
+A statement name is its ID, or `Namespace.id` for a statement of a `<mapper namespace="">` file. See [Namespaces](../mybatis.md#namespaces).
 
 ---
 
@@ -95,7 +125,7 @@ Call through the gateway with any method appropriate to the procedure's return b
 - [insert and selectKey](insert.md)
 - [update](update.md)
 - [delete](delete.md)
-- [statement](statement.md)
+- [statement](#statement)
 
 ---
 

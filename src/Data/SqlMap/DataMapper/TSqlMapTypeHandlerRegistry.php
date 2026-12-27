@@ -22,6 +22,18 @@ use Prado\Prado;
 class TSqlMapTypeHandlerRegistry
 {
 	private $_typeHandlers = [];
+	private $_typeAliases = [];
+	private $_classKinds = [];
+
+	/**
+	 * Type aliases that every registry defines.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public const BUILTIN_TYPE_ALIASES = [
+		'map' => 'array', 'hashmap' => 'array', 'hashtable' => 'array', 'list' => 'array', 'arraylist' => 'array', 'collection' => 'array',
+		'long' => 'integer', 'short' => 'integer', 'byte' => 'integer',
+		'object' => 'stdClass',
+	];
 
 	/**
 	 * @param string $dbType database field type
@@ -46,6 +58,9 @@ class TSqlMapTypeHandlerRegistry
 		if ($class !== null && isset($this->_typeHandlers[$class])) {
 			return $this->_typeHandlers[$class];
 		}
+		if ($class !== null && $this->_typeAliases && isset($this->_typeHandlers[$type = $this->resolveTypeAlias($class)])) {
+			return $this->_typeHandlers[$type];
+		}
 		return null;
 	}
 
@@ -58,14 +73,60 @@ class TSqlMapTypeHandlerRegistry
 	}
 
 	/**
+	 * Registers a short name for a type, as a `<typeAlias alias="" type="">` element does.
+	 * Alias names match without regard to case.
+	 * @param string $alias short name.
+	 * @param string $type class name or built-in type name.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function registerTypeAlias($alias, $type)
+	{
+		$this->_typeAliases[strtolower((string) $alias)] = (string) $type;
+	}
+
+	/**
+	 * @return array<string, string> type names indexed by lower-case alias.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getTypeAliases()
+	{
+		return $this->_typeAliases + self::BUILTIN_TYPE_ALIASES;
+	}
+
+	/**
+	 * Resolves a type alias.
+	 *
+	 * | Alias | Type |
+	 * |---|---|
+	 * | an alias of {@see registerTypeAlias} | the registered type |
+	 * | `map`, `hashmap`, `hashtable`, `list`, `arraylist`, `collection` | `array` |
+	 * | `long`, `short`, `byte` | `integer` |
+	 * | `object` | `stdClass` |
+	 *
+	 * @param ?string $type alias or type name.
+	 * @return ?string the type of the alias, or `$type` when it is not an alias.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function resolveTypeAlias($type)
+	{
+		if ($type === null || $type === '') {
+			return $type;
+		}
+		$key = strtolower((string) $type);
+		return $this->_typeAliases[$key] ?? self::BUILTIN_TYPE_ALIASES[$key] ?? $type;
+	}
+
+	/**
 	 * Creates a new instance of a particular class (for PHP primative types,
 	 * their corresponding default value for given type is used).
-	 * @param string $type PHP type name
+	 * @param string $type PHP type name or type alias
+	 * @param array $arguments constructor arguments. String keys pass an argument by name.
 	 * @throws TSqlMapException if class name is not found.
-	 * @return mixed default type value, if no type is specified null is returned.
+	 * @return mixed new instance of the type
 	 */
-	public function createInstanceOf($type = '')
+	public function createInstanceOf($type = '', $arguments = [])
 	{
+		$type = $this->resolveTypeAlias($type);
 		if ($type !== null && strlen($type) > 0) {
 			switch (strtolower($type)) {
 				case 'string': return '';
@@ -76,9 +137,9 @@ class TSqlMapTypeHandlerRegistry
 			}
 
 			if (class_exists('Prado', false)) {
-				return Prado::createComponent($type);
+				return Prado::createComponent($type, ...$arguments);
 			} elseif (class_exists($type, false)) { //NO auto loading
-				return new $type();
+				return new $type(...$arguments);
 			} else {
 				throw new TSqlMapException('sqlmap_unable_to_find_class', $type);
 			}
@@ -86,8 +147,18 @@ class TSqlMapTypeHandlerRegistry
 	}
 
 	/**
-	 * Converts the value to given type using PHP's settype() function.
-	 * @param string $type PHP primative type.
+	 * Converts the value to given type.
+	 *
+	 * | Type | Conversion |
+	 * |---|---|
+	 * | `integer`, `int`, `float`, `double`, `decimal`, `boolean`, `bool`, `string` | PHP's settype() |
+	 * | a backed enum class | the case with that value, null when no case has it |
+	 * | a unit enum class | the case with that name, null when no case has it |
+	 * | `DateTimeInterface` or a class that implements it | a new instance for the date text; `DateTimeImmutable` for the interface |
+	 * | any other type | the value |
+	 *
+	 * A null value stays null for an enum or date type.
+	 * @param string $type PHP type name, class name, or type alias.
 	 * @param mixed $value value to be casted
 	 * @return mixed type casted value.
 	 */
@@ -96,6 +167,7 @@ class TSqlMapTypeHandlerRegistry
 		if ($type === null) {
 			return $value;
 		}
+		$type = $this->resolveTypeAlias($type);
 		switch (strtolower($type)) {
 			case 'integer': case 'int':
 				$type = 'integer';
@@ -110,9 +182,57 @@ class TSqlMapTypeHandlerRegistry
 				$type = 'string';
 				break;
 			default:
-				return $value;
+				return $this->convertToClassType($type, $value);
 		}
 		settype($value, $type);
 		return $value;
+	}
+
+	/**
+	 * Converts a scalar value to an enum case or a date object.
+	 * @param string $type class name.
+	 * @param mixed $value value to convert.
+	 * @return mixed the enum case or date object, or the value for any other class.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected function convertToClassType($type, $value)
+	{
+		if ($value === null || is_object($value) || is_array($value)) {
+			return $value;
+		}
+		$kind = $this->_classKinds[$type] ??= $this->getClassKind($type);
+		switch ($kind) {
+			case 'int-enum':
+				return is_numeric($value) ? $type::tryFrom((int) $value) : null;
+			case 'string-enum':
+				return $type::tryFrom((string) $value);
+			case 'unit-enum':
+				return defined($type . '::' . $value) ? constant($type . '::' . $value) : null;
+			case 'date':
+				$class = interface_exists($type, false) ? \DateTimeImmutable::class : $type;
+				return $value === '' ? null : new $class(is_int($value) ? '@' . $value : (string) $value);
+		}
+		return $value;
+	}
+
+	/**
+	 * @param string $type class name.
+	 * @return string `int-enum`, `string-enum`, `unit-enum`, `date`, or the empty
+	 * string for any other type. A class without a namespace is not autoloaded.
+	 */
+	private function getClassKind($type)
+	{
+		$autoload = strpos($type, '\\') !== false;
+		if (enum_exists($type, $autoload)) {
+			$backing = (new \ReflectionEnum($type))->getBackingType();
+			if ($backing === null) {
+				return 'unit-enum';
+			}
+			return (string) $backing === 'int' ? 'int-enum' : 'string-enum';
+		}
+		if ((class_exists($type, $autoload) || interface_exists($type, $autoload)) && is_a($type, \DateTimeInterface::class, true)) {
+			return 'date';
+		}
+		return '';
 	}
 }

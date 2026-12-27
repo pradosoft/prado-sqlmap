@@ -38,16 +38,16 @@ With no `property` attribute the engine iterates the parameter object directly. 
 | `open` | No | String prepended before the first element, outside the loop (e.g. `(`). |
 | `close` | No | String appended after the last element (e.g. `)`). |
 | `conjunction` | No | String inserted between adjacent elements (e.g. `,` or `AND`). Not appended after the last element. |
-| `prepend` | No | SQL keyword or fragment prepended to the entire `<iterate>` block when it produces output. Suppressed when the list is empty or when this is the first active child of a [`<dynamic>`](dynamic.md) element that provides its own `prepend`. |
+| `prepend` | No | SQL keyword or fragment prepended to the entire `<iterate>` block when it produces output. Suppressed when the list is empty or `null`, or when this is the first active child of a [`<dynamic>`](dynamic.md) element. |
 
 ## Element Reference Inside iterate
 
 | List form | Body token | Resolves to |
 |---|---|---|
 | Named property (`property="Ids"`) | `#Ids[]#` | Current element of the `Ids` list |
-| Named property with db type | `#Ids[]:INT#` | Current element cast to `INT` |
+| Named property with db type | `#Ids[]:VARCHAR#` | Current element, bound as a string |
 | Parameter-list (no `property`) | `#[]#` | Current element of the parameter list |
-| Parameter-list with db type | `#[]:VARCHAR#` | Current element cast to `VARCHAR` |
+| Parameter-list with db type | `#[]:VARCHAR#` | Current element, bound as a string |
 
 The `[]` suffix is mandatory in the body. Writing `#Ids#` inside an `<iterate>` block refers to the whole list object, not the current element.
 
@@ -79,7 +79,7 @@ $accounts = $gateway->queryForList('GetAccountsByIds', $ids);
 Generated SQL (values are bound as PDO parameters, not interpolated):
 
 ```sql
-SELECT * FROM account WHERE account_id IN (?, ?, ?)
+SELECT * FROM account WHERE account_id IN ( ? , ? , ? )
 ```
 
 ## Named Property Example
@@ -134,28 +134,35 @@ A statement can contain more than one `<iterate>` block, each driven by a differ
 
 Each `<isNotEmpty>` guard prevents the surrounding `IN (...)` fragment from being emitted when its list is empty. The `<dynamic>` element suppresses `WHERE` entirely when both lists are empty.
 
-## Combining with isNotNull Guard
+## Combining with isNotEmpty Guard
 
-`<iterate>` does not test whether the list property is present or non-null before iterating. Wrap it in [`<isNotNull>`](conditionals.md#isnotnull) or [`<isNotEmpty>`](conditionals.md#isnotempty) when the property may be absent.
+`<iterate>` produces no SQL for a list that is `null`, absent, or empty. The text around it remains. Wrap the fragment in [`<isNotEmpty>`](conditionals.md#isnotempty) when the list may be `null` or empty.
 
 ```xml
 <dynamic prepend="WHERE">
-  <isNotNull prepend="AND" property="TagIds">
+  <isNotEmpty prepend="AND" property="TagIds">
     tag_id IN
     <iterate property="TagIds" open="(" close=")" conjunction=",">
       #TagIds[]#
     </iterate>
-  </isNotNull>
+  </isNotEmpty>
 </dynamic>
 ```
 
-Without the guard, passing a parameter object whose `TagIds` property is `null` produces `tag_id IN ()`, which is invalid SQL in most databases.
+| `TagIds` | SQL fragment |
+|---|---|
+| `[1, 2]` | `WHERE tag_id IN ( ? , ? )` |
+| `[]` | none |
+| `null` or absent | none |
+
+Without the guard, a `null` or empty `TagIds` produces `WHERE tag_id IN`, which is invalid SQL. An [`<isNotNull>`](conditionals.md#isnotnull) guard produces the same invalid SQL for an empty list.
 
 ## Notes
 
-- **Empty list behavior** — when the list resolves to an empty array, `<iterate>` produces no output (not even the `open`/`close` wrappers). Any `prepend` on the `<iterate>` tag is also suppressed. A guard tag is still recommended because an empty-list result differs from a null-property result.
-- **Null guard requirement** — if the list property can be `null` (not set on the parameter object), wrap `<iterate>` in `<isNotNull>` or `<isNotEmpty>`. Passing `null` to the iteration engine throws a runtime exception.
-- **PDO binding** — each element is bound as a separate named PDO parameter. Values are never interpolated into the SQL string, so SQL injection via list elements is not possible.
+- **Empty list behavior** — when the list is an empty array, `null`, or absent, `<iterate>` produces no output (not even the `open`/`close` wrappers). Any `prepend` on the `<iterate>` tag is also suppressed.
+- **Guard requirement** — if the list can be `null` or empty, wrap the fragment that holds `<iterate>` in `<isNotEmpty>`.
+- **Non-list value** — a value that is not `null`, an array, or a `Traversable` throws `TSqlMapExecutionException`.
+- **PDO binding** — each element is bound as a separate positional PDO parameter. Values are never interpolated into the SQL string, so SQL injection via list elements is not possible.
 - **Nested objects** — dot-notation (`#Ids[].subProperty#`) accesses a property of each list element when the list contains objects rather than scalars.
 - **`conjunction` placement** — the conjunction appears between elements only, never before the first or after the last.
 
@@ -167,4 +174,4 @@ Without the guard, passing a parameter object whose `TagIds` property is `null` 
 
 - [`<dynamic>`](dynamic.md) — container tag that manages prepend suppression for conditional blocks
 - [Conditional Tags](conditionals.md) — `isNotNull`, `isNotEmpty`, and all other condition tags used to guard `<iterate>`
-- [Inline Parameter Syntax](../mappings/inline-params.md) — `#property#`, db-type suffixes, and null values used inside iterate bodies
+- [Inline Parameter Syntax](../mappings/inline-parameters.md) — `#property#`, db-type suffixes, and null values used inside iterate bodies

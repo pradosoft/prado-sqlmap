@@ -221,6 +221,39 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 	}
 
 	/**
+	 * Executes the SQL and returns a generator that maps one row for each iteration.
+	 * The statement executes when the iteration starts. A statement whose result
+	 * map has a `groupBy` or a joined collection reads every row first, because one
+	 * result object spans several rows.
+	 * @param \Prado\Data\TDbConnection $connection database connection
+	 * @param mixed $parameter The object used to set the parameters in the SQL.
+	 * @param int $skip The number of rows to skip over.
+	 * @param int $max The maximum number of rows to return.
+	 * @return \Generator result objects.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function executeQueryForCursor($connection, $parameter, $skip = -1, $max = -1)
+	{
+		$sql = $this->_command->create($this->_manager, $connection, $this->_statement, $parameter, $skip, $max);
+		$connection->setActive(true);
+		$reader = $sql->query();
+		foreach ($reader as $row) {
+			$object = $this->applyResultMap($row);
+			if ($this->_groupBy->isEmpty()) {
+				$this->executePostSelect($connection);
+				yield $object;
+			}
+		}
+		if (!$this->_groupBy->isEmpty()) {
+			$list = $this->_groupBy->collect();
+			$this->initialGroupByResults();
+			$this->executePostSelect($connection);
+			yield from $list;
+		}
+		$this->onExecuteQuery($sql);
+	}
+
+	/**
 	 * Executes the SQL and returns all rows selected in a map that is keyed on
 	 * the property named in the keyProperty parameter.  The value at each key
 	 * will be the value of the property specified in the valueProperty parameter.
@@ -376,9 +409,42 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 		if ($generatedKey === null) {
 			$generatedKey = $this->getPostGeneratedSelectKey($connection, $parameter);
 		}
+		if ($generatedKey === null) {
+			$generatedKey = $this->getGeneratedKey($connection, $parameter);
+		}
 
 		$this->executePostSelect($connection);
 		$this->onExecuteQuery($command);
+		return $generatedKey;
+	}
+
+	/**
+	 * Reads the key that the database generated for an insert statement.
+	 * The statement uses generated keys when its `useGeneratedKeys` attribute is
+	 * true, or when the attribute is absent and the `useGeneratedKeys` setting of
+	 * the manager is true. The key is the last insert ID of the connection. The
+	 * `keyColumn` attribute names the sequence for a driver that reads the ID
+	 * from a sequence. The key is set on the `keyProperty` of the parameter object.
+	 * @param \Prado\Data\TDbConnection $connection database connection
+	 * @param mixed $parameter insert statement parameter.
+	 * @return ?string the generated key, null when the statement does not use generated keys.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected function getGeneratedKey($connection, &$parameter)
+	{
+		if (!$this->_statement instanceof TSqlMapInsert) {
+			return null;
+		}
+		$use = $this->_statement->getUseGeneratedKeys() ?? $this->getManager()->getSetting('useGeneratedKeys');
+		if (!$use) {
+			return null;
+		}
+		$sequence = (string) $this->_statement->getKeyColumn();
+		$generatedKey = $connection->getLastInsertID($sequence);
+		$property = (string) $this->_statement->getKeyProperty();
+		if ($property !== '' && (is_array($parameter) || is_object($parameter))) {
+			TPropertyAccess::set($parameter, $property, $generatedKey);
+		}
 		return $generatedKey;
 	}
 
@@ -470,7 +536,7 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 			if ($method == self::QUERY_FOR_LIST || $method == self::QUERY_FOR_ARRAY) {
 				$values = $statement->executeQueryForList($connection, $keys, null);
 
-				if ($method == self::QUERY_FOR_ARRAY) {
+				if ($method == self::QUERY_FOR_ARRAY && is_object($values) && method_exists($values, 'toArray')) {
 					$values = $values->toArray();
 				}
 				TPropertyAccess::set($resultObject, $property, $values);
@@ -570,11 +636,13 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 	 * Apply the result to an object.
 	 * @param array $row a result set row retrieved from the database
 	 * @param object $resultObject result object, array or list
+	 * @param bool $knownOnly whether a column without a matching property is skipped.
 	 * @return object result filled with data.
 	 */
-	protected function fillResultObjectProperty($row, $resultObject)
+	protected function fillResultObjectProperty($row, $resultObject, $knownOnly = false)
 	{
 		$index = 0;
+		$camelCase = $this->getManager()->getSetting('mapUnderscoreToCamelCase');
 		$registry = $this->getManager()->getTypeHandlers();
 		// Build a case-insensitive map of property names so that drivers
 		// like pdo_oci that return uppercase column names (ACCOUNT_ID) and
@@ -616,6 +684,14 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 		foreach ($row as $k => $v) {
 			// Resolve column name to actual property name via case-insensitive lookup.
 			$prop = (is_string($k) && isset($propMap[strtolower($k)])) ? $propMap[strtolower($k)] : $k;
+			if (is_string($k) && $prop === $k && !isset($propMap[strtolower($k)])) {
+				$camel = strtolower(str_replace('_', '', $k));
+				if ($camelCase && isset($propMap[$camel])) {
+					$prop = $propMap[$camel];
+				} elseif ($knownOnly) {
+					continue;
+				}
+			}
 			$property = new TResultProperty();
 			if (is_string($k) && strlen($k) > 0) {
 				$property->setColumn($k); // original column name for row value lookup
@@ -644,7 +720,7 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 		$resultMap = $resultMap->resolveSubMap($registry, $row);
 
 		if ($resultObject === null) {
-			$resultObject = $resultMap->createInstanceOfResult($registry);
+			$resultObject = $resultMap->createInstanceOfResult($registry, $row);
 		}
 
 		if (is_object($resultObject)) {
@@ -655,6 +731,7 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 				foreach ($resultMap->getColumns() as $property) {
 					$this->setObjectProperty($resultMap, $property, $row, $resultObject);
 				}
+				$this->autoMapResult($resultMap, $row, $resultObject);
 			}
 		} else {
 			$resultObject = $this->fillDefaultResultMap($resultMap, $row, $resultObject);
@@ -693,11 +770,18 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 
 			//nested property
 			if ($this->getManager()->getResultMaps()->contains($nested)) {
-				$nestedMap = $this->getManager()->getResultMap($nested);
-				if (!$this->hasResultMapRowData($nestedMap, $row)) {
+				if (!$this->isCollectionProperty($property, $resultObject)) {
 					continue;
 				}
-				$groupKey = $parentKey . '.' . $this->getResultMapGroupKey($nestedMap, $row);
+				if ($property->getIsCollection()) {
+					$this->initCollectionProperty($property, $resultObject);
+				}
+				$nestedMap = $this->getManager()->getResultMap($nested);
+				$nestedRow = $property->getNestedRow($row);
+				if (!$this->hasResultMapRowData($nestedMap, $nestedRow)) {
+					continue;
+				}
+				$groupKey = $parentKey . '.' . $property->getProperty() . ':' . $this->getResultMapGroupKey($nestedMap, $nestedRow);
 
 				//add the node reference first
 				if (empty($parent)) {
@@ -705,7 +789,7 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 				}
 
 				//get the nested result mapping value
-				$value = $this->fillResultMap($nested, $row, $groupKey);
+				$value = $this->fillResultMap($nested, $nestedRow, $groupKey);
 
 				//add it to the object tree graph
 				$groupObject = ['object' => $value, 'property' => $property->getProperty()];
@@ -716,6 +800,7 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 				}
 			}
 		}
+		$this->autoMapResult($resultMap, $row, $resultObject);
 		return $resultObject;
 	}
 
@@ -723,7 +808,8 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 	 * Checks whether a row holds a value for any column of a result map.
 	 * A LEFT JOIN row without a matching right-side row is null in every column
 	 * of the nested result map. Column names match case-insensitively when no
-	 * exact match exists.
+	 * exact match exists. The columns of constructor arguments count as columns
+	 * of the result map.
 	 * @param TResultMap $resultMap result mapping details.
 	 * @param array $row a result set row retrieved from the database
 	 * @return bool true if a mapped column is not null or the map has no column mappings.
@@ -732,7 +818,11 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 	protected function hasResultMapRowData($resultMap, $row)
 	{
 		$hasColumns = false;
+		$properties = $resultMap->getConstructorArgs();
 		foreach ($resultMap->getColumns() as $property) {
+			$properties[] = $property;
+		}
+		foreach ($properties as $property) {
 			$column = $property->getColumn();
 			if ($column === null || $column === '') {
 				continue;
@@ -754,6 +844,9 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 
 	/**
 	 * Gets the result 'group by' grouping key for each row.
+	 * The key is built from the `groupBy` columns of the result map, which may be
+	 * a comma separated list, or else from its `<id>` columns. A result map with
+	 * neither uses a hash of the whole row.
 	 * @param TResultMap $resultMap result mapping details.
 	 * @param array $row a result set row retrieved from the database
 	 * @return string grouping key.
@@ -761,6 +854,27 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 	protected function getResultMapGroupKey($resultMap, $row)
 	{
 		$groupBy = $resultMap->getGroupBy();
+		if ($groupBy === null || $groupBy === '') {
+			$groupBy = implode(',', $resultMap->getIdColumns());
+			if ($groupBy === '') {
+				$groupBy = null;
+			}
+		} else {
+			$names = [];
+			foreach (explode(',', $groupBy) as $name) {
+				$names[] = $this->getGroupByColumn($resultMap, $row, trim($name));
+			}
+			$groupBy = implode(',', $names);
+		}
+		if ($groupBy !== null && strpos($groupBy, ',') !== false) {
+			$rowLower = array_change_key_case($row, CASE_LOWER);
+			$values = [];
+			foreach (explode(',', $groupBy) as $column) {
+				$column = trim($column);
+				$values[] = (string) ($row[$column] ?? $rowLower[strtolower($column)] ?? '');
+			}
+			return $resultMap->getID() . implode("\x1f", $values);
+		}
 		if ($groupBy !== null && isset($row[$groupBy])) {
 			return $resultMap->getID() . $row[$groupBy];
 		}
@@ -775,6 +889,32 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 			}
 		}
 		return $resultMap->getID() . crc32(serialize($row));
+	}
+
+	/**
+	 * Resolves a `groupBy` name to a column of the row.
+	 *
+	 * | Name | Column |
+	 * |---|---|
+	 * | a column of the row, in any letter case | the name |
+	 * | the property of a result of the map | the column of that result |
+	 * | any other | the name |
+	 * @param TResultMap $resultMap result mapping details.
+	 * @param array $row a result set row retrieved from the database
+	 * @param string $name column name or result property name.
+	 * @return string column name.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected function getGroupByColumn($resultMap, $row, $name)
+	{
+		if (array_key_exists($name, $row) || array_key_exists(strtolower($name), array_change_key_case($row, CASE_LOWER))) {
+			return $name;
+		}
+		$columns = $resultMap->getColumns();
+		if ($columns->contains($name) && (string) $columns[$name]->getColumn() !== '') {
+			return (string) $columns[$name]->getColumn();
+		}
+		return $name;
 	}
 
 	/**
@@ -865,8 +1005,8 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 				$resultObject = $value;
 			}
 		} elseif ($nested !== null) {
-			if ($property->instanceOfListType($resultObject) || $property->instanceOfArrayType($resultObject)) {
-				if (strlen($resultMap->getGroupBy()) <= 0) {
+			if ($this->isCollectionProperty($property, $resultObject)) {
+				if (strlen((string) $resultMap->getGroupBy()) <= 0) {
 					throw new TSqlMapExecutionException(
 						'sqlmap_non_groupby_array_list_type',
 						$resultMap->getID(),
@@ -875,9 +1015,17 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 					);
 				}
 			} else {
-				$obj = $nested->createInstanceOfResult($this->getManager()->getTypeHandlers());
-				if (!$this->fillPropertyWithResultMap($nested, $row, $obj)) {
-					$obj = null;
+				$nestedRow = $property->getNestedRow($row);
+				$nested = $nested->resolveSubMap($registry, $nestedRow);
+				$obj = null;
+				// Constructor arguments come from the row, so a row without data creates no instance.
+				if (count($nested->getConstructorArgs()) === 0 || $this->hasResultMapRowData($nested, $nestedRow)) {
+					$obj = $nested->createInstanceOfResult($registry, $nestedRow);
+					if (!$this->fillPropertyWithResultMap($nested, $nestedRow, $obj)) {
+						$obj = null;
+					} else {
+						$this->autoMapResult($nested, $nestedRow, $obj);
+					}
 				}
 				TPropertyAccess::set($resultObject, $key, $obj);
 			}
@@ -904,9 +1052,11 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 		$postSelect->setResultProperty($property);
 		$postSelect->setKeys($key);
 
-		if ($property->instanceOfListType($resultObject)) {
+		$isLazy = false;
+		if ($this->isListProperty($property, $resultObject)) {
 			$values = null;
 			if ($property->getLazyLoad()) {
+				$isLazy = true;
 				$values = TLazyLoadList::newInstance(
 					$statement,
 					$key,
@@ -917,13 +1067,13 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 			} else {
 				$postSelect->setMethod(self::QUERY_FOR_LIST);
 			}
-		} elseif ($property->instanceOfArrayType($resultObject)) {
+		} elseif ($this->isCollectionProperty($property, $resultObject)) {
 			$postSelect->setMethod(self::QUERY_FOR_ARRAY);
 		} else {
 			$postSelect->setMethod(self::QUERY_FOR_OBJECT);
 		}
 
-		if (!$property->getLazyLoad()) {
+		if (!$isLazy) {
 			$this->_selectQueue[] = $postSelect;
 		}
 	}
@@ -937,7 +1087,7 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 	 */
 	protected function getPostSelectKeys($resultMap, $property, $row)
 	{
-		$value = $property->getColumn();
+		$value = trim((string) $property->getColumn(), "{} \t\n\r");
 		if (is_int(strpos($value, ',', 0)) || is_int(strpos($value, '=', 0))) {
 			$keys = [];
 			// Build a lowercase key map for case-insensitive column lookup (e.g.
@@ -961,6 +1111,128 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 		} else {
 			$registry = $this->getManager()->getTypeHandlers();
 			return $property->getPropertyValue($registry, $row);
+		}
+	}
+
+	/**
+	 * @param TResultProperty $property result property.
+	 * @param mixed $resultObject object that holds the property.
+	 * @return bool whether the property holds a `TList`. False when the current
+	 * value of the property cannot be read.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected function isListProperty($property, $resultObject)
+	{
+		try {
+			return $property->instanceOfListType($resultObject);
+		} catch (\Prado\Data\SqlMap\DataMapper\TInvalidPropertyException) {
+			return false;
+		}
+	}
+
+	/**
+	 * @param TResultProperty $property result property.
+	 * @param mixed $resultObject object that holds the property.
+	 * @return bool whether the property holds a list or an array of nested
+	 * objects. True for the property of a `<collection>` element.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected function isCollectionProperty($property, $resultObject)
+	{
+		if ($property->getIsCollection()) {
+			return true;
+		}
+		if ($this->isListProperty($property, $resultObject)) {
+			return true;
+		}
+		try {
+			return $property->instanceOfArrayType($resultObject);
+		} catch (\Prado\Data\SqlMap\DataMapper\TInvalidPropertyException) {
+			return false;
+		}
+	}
+
+	/**
+	 * Sets the property of a `<collection>` element to an empty array when it has
+	 * no value, so a result object without nested rows holds an empty collection.
+	 * @param TResultProperty $property result property.
+	 * @param object $resultObject object that holds the property.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected function initCollectionProperty($property, &$resultObject)
+	{
+		try {
+			$value = TPropertyAccess::get($resultObject, $property->getProperty());
+		} catch (\Prado\Data\SqlMap\DataMapper\TInvalidPropertyException) {
+			$value = null;
+		}
+		if ($value === null) {
+			TPropertyAccess::set($resultObject, $property->getProperty(), []);
+		}
+	}
+
+	/**
+	 * @param TResultMap $resultMap result map.
+	 * @return bool whether columns without a result property map to the
+	 * property of the same name.
+	 *
+	 * | `autoMapping` of the result map | `autoMappingBehavior` setting | Result |
+	 * |---|---|---|
+	 * | true or false | any | the attribute value |
+	 * | not set | `NONE` | false |
+	 * | not set | `PARTIAL` | true when the result map has no nested result map |
+	 * | not set | `FULL` | true |
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected function isAutoMapping($resultMap)
+	{
+		if (($autoMapping = $resultMap->getAutoMapping()) !== null) {
+			return $autoMapping;
+		}
+		switch ($this->getManager()->getSetting('autoMappingBehavior')) {
+			case 'FULL':
+				return true;
+			case 'PARTIAL':
+				foreach ($resultMap->getColumns() as $property) {
+					if ((string) $property->getResultMapping() !== '') {
+						return false;
+					}
+				}
+				return true;
+		}
+		return false;
+	}
+
+	/**
+	 * Maps the columns of a row that the result map does not name to the
+	 * properties of the same name. Names match without regard to case. With the
+	 * `mapUnderscoreToCamelCase` setting, column `user_name` matches property `userName`.
+	 * @param TResultMap $resultMap result map.
+	 * @param array $row a result set row retrieved from the database
+	 * @param object $resultObject the result object
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected function autoMapResult($resultMap, $row, &$resultObject)
+	{
+		if (!is_object($resultObject) || !$this->isAutoMapping($resultMap)) {
+			return;
+		}
+		$mapped = [];
+		foreach ($resultMap->getConstructorArgs() as $property) {
+			$mapped[strtolower((string) $property->getColumn())] = true;
+		}
+		foreach ($resultMap->getColumns() as $property) {
+			$mapped[strtolower((string) $property->getColumn())] = true;
+			$mapped[strtolower((string) $property->getProperty())] = true;
+		}
+		$unmapped = [];
+		foreach ($row as $column => $value) {
+			if (is_string($column) && !isset($mapped[strtolower($column)])) {
+				$unmapped[$column] = $value;
+			}
+		}
+		if ($unmapped) {
+			$this->fillResultObjectProperty($unmapped, $resultObject, true);
 		}
 	}
 

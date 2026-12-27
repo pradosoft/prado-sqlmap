@@ -2,14 +2,14 @@
 
 # transactionManager / dataSource
 
-The `<transactionManager>` element (and its child `<dataSource>`) configures the PDO database connection that SqlMap uses when running outside a full PRADO application — CLI scripts, standalone tools, and unit tests.
+The `<dataSource>` element configures the PDO database connection of a [`TSqlMapManager`](../../src/Data/SqlMap/TSqlMapManager.php) that is created without a connection, as in CLI scripts, standalone tools, and unit tests. The `<transactionManager>` element is an optional wrapper of `<dataSource>`.
 
 ## Syntax
 
 ```xml
 <sqlMapConfig>
 
-    <transactionManager type="PDO">
+    <transactionManager>
         <dataSource driver="mysql"
                     host="127.0.0.1"
                     port="3306"
@@ -29,7 +29,7 @@ The `<transactionManager>` element (and its child `<dataSource>`) configures the
 For SQLite, omit `host`, `port`, `username`, `password`, and `charset`; set `database` to the file path:
 
 ```xml
-<transactionManager type="PDO">
+<transactionManager>
     <dataSource driver="sqlite"
                 database="/var/data/myapp.db" />
 </transactionManager>
@@ -41,19 +41,29 @@ For SQLite, omit `host`, `port`, `username`, `password`, and `charset`; set `dat
 
 | Attribute | Required | Description |
 |-----------|----------|-------------|
-| `type`    | yes      | Transaction manager type. Use `PDO` for all supported databases. |
+| `type`    | no       | Accepted and ignored. |
+
+The element itself has no effect. A `<dataSource>` is read wherever it appears in the config file.
 
 ### `<dataSource>`
 
 | Attribute  | Required              | Description |
 |------------|-----------------------|-------------|
-| `driver`   | yes                   | PDO driver name. See [PDO driver names](#pdo-driver-names) below. |
+| `dsn`, `url`, or `connectionString` | no        | A complete PDO data source name. When present, `driver`, `host`, `port`, and `database` are not used. |
+| `driver`   | yes, without a DSN    | PDO driver name. See [PDO driver names](#pdo-driver-names) below. |
 | `host`     | no (not SQLite)       | Hostname or IP address of the database server. |
 | `port`     | no                    | TCP port. When omitted, the driver default is used. |
-| `database` | yes                   | Database name, or file path for SQLite. |
+| `database` or `dbname` | yes, without a DSN | Database name, or file path for SQLite. |
 | `username` | no (not SQLite)       | Database user name. |
 | `password` | no                    | Database password. |
-| `charset`  | no                    | Connection character set (MySQL/MariaDB). |
+| `charset`  | no                    | Sets the `Charset` property of the connection. |
+
+Each value may also be a `<property name="" value="">` child of `<dataSource>`. Names match without regard to case. A `<dataSource>` without a DSN, or without both `driver` and `database`, throws `TSqlMapConfigurationException`.
+
+| Condition | Connection |
+|---|---|
+| The manager already has a connection | That connection. `<dataSource>` is ignored. |
+| The manager has no connection | The last `<dataSource>` of the config file. |
 
 ## PDO Driver Names
 
@@ -69,16 +79,16 @@ For SQLite, omit `host`, `port`, `username`, `password`, and `charset`; set `dat
 
 ## Preferred Alternative in a PRADO Application
 
-Inside a running PRADO application, use the `ConnectionID` property of [`TSqlMapConfig`](../api/TSqlMapConfig.md) instead. Point it to a [`TDataSourceConfig`](integration.md) module already configured in the application config:
+Inside a running PRADO application, use the `ConnectionID` property of [`TSqlMapConfig`](../../src/Data/SqlMap/TSqlMapConfig.php) instead. Point it to a [`TDataSourceConfig`](../integration.md) module already configured in the application config:
 
 ```xml
 <!-- application.xml -->
 <modules>
-    <module id="db"
-            class="Prado\Data\TDataSourceConfig"
-            ConnectionString="pgsql:host=127.0.0.1;dbname=myapp"
-            Username="dbuser"
-            Password="secret" />
+    <module id="db" class="Prado\Data\TDataSourceConfig">
+        <database ConnectionString="pgsql:host=127.0.0.1;dbname=myapp"
+                  Username="dbuser"
+                  Password="secret" />
+    </module>
 
     <module id="sqlmap"
             class="Prado\Data\SqlMap\TSqlMapConfig"
@@ -87,14 +97,13 @@ Inside a running PRADO application, use the `ConnectionID` property of [`TSqlMap
 </modules>
 ```
 
-This approach lets the application connection pool manage the PDO connection and keeps credentials in the application config rather than the SqlMap config file. See [Integrating with a PRADO Application](integration.md) for full details.
+This approach lets the application connection pool manage the PDO connection and keeps credentials in the application config rather than the SqlMap config file. See [Integrating with a PRADO Application](../integration.md) for full details.
 
 ## Notes
 
-- Use `<transactionManager>` for CLI scripts, standalone data-import tools, and unit tests where no `TApplication` is booted.
-- The `type="PDO"` value is the only supported transaction manager type in this extension.
+- Use `<dataSource>` for CLI scripts, standalone data-import tools, and unit tests where no `TApplication` is booted.
 - Inline `<database>` credentials are loaded at config-parse time. In production, prefer environment variables or PRADO's `<parameters>` substitution to avoid storing plaintext passwords in source control.
-- When `ConnectionID` is set on [`TSqlMapConfig`](../api/TSqlMapConfig.md), any `<transactionManager>` block in the SqlMap config file is ignored.
+- [`TSqlMapConfig`](../../src/Data/SqlMap/TSqlMapConfig.php) always gives its manager a connection, from `ConnectionID` or from its `<database>` element. A `<dataSource>` in the SqlMap config file is ignored under `TSqlMapConfig`.
 
 ---
 
@@ -102,6 +111,6 @@ This approach lets the application connection pool manage the PDO connection and
 
 ## See also
 
-- [sqlMapConfig](sqlMapConfig.md) — top-level config file structure and all child elements
-- [Integrating with a PRADO Application](integration.md) — using `ConnectionID` and `TDataSourceConfig`
-- [sqlMaps / sqlMap](sqlMaps.md) — loading mapping files from the config
+- [sqlMapConfig](README.md) — top-level config file structure and all child elements
+- [Integrating with a PRADO Application](../integration.md) — using `ConnectionID` and `TDataSourceConfig`
+- [sqlMaps / sqlMap](sqlMap.md) — loading mapping files from the config

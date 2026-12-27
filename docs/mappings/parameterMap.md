@@ -2,16 +2,16 @@
 
 # parameterMap / parameter
 
-A `parameterMap` declares an ordered list of PHP object properties and maps them, left to right, to positional `?` placeholders in a SQL statement. It is required for stored procedures that have output (`OUT`) or bidirectional (`INOUT`) parameters, and is the appropriate choice whenever precise control over DB type, null handling, or parameter mode is needed.
+A `parameterMap` declares an ordered list of PHP object properties and maps them, left to right, to positional `?` placeholders in a SQL statement. It gives each parameter its own database type, PHP type, null handling, and type handler. Every parameter binds as an input.
 
 ## Syntax
 
 ```xml
 <parameterMap id="AccountParameterMap" class="Account">
-    <parameter property="username"  dbType="VARCHAR"  />
-    <parameter property="email"     dbType="VARCHAR"  nullValue=""    />
-    <parameter property="balance"   dbType="DECIMAL"  type="float"    />
-    <parameter property="active"    dbType="INTEGER"  nullValue="-1"  />
+    <parameter property="username"  dbType="PDO::PARAM_STR"  />
+    <parameter property="email"     dbType="PDO::PARAM_STR"  nullValue=""    />
+    <parameter property="balance"   type="float"             />
+    <parameter property="active"    dbType="PDO::PARAM_INT"  nullValue="-1"  />
 </parameterMap>
 
 <insert id="insertAccount" parameterMap="AccountParameterMap">
@@ -27,19 +27,22 @@ Each `<parameter>` child corresponds, in declaration order, to one `?` in the SQ
 | Attribute | Required | Description |
 |---|---|---|
 | `id` | yes | Unique identifier within this mapping file. Referenced by the `parameterMap` attribute on statement tags. |
-| `class` | no | Fully qualified PHP class name (or type alias) of the parameter object. When set, SqlMap validates that the supplied parameter is an instance of this class. Omit when passing an associative array or a generic object. |
+| `class` | no | PHP class name or type alias of the parameter object. The attribute is informational. SqlMap does not check the class of the supplied parameter. |
+| `extends` | no | ID of another `<parameterMap>`. Its parameters come first, followed by the parameters of this map. |
 
 ## Attributes — parameter
 
 | Attribute | Required | Default | Description |
 |---|---|---|---|
 | `property` | yes | — | Property name on the parameter object. SqlMap reads this value via [`TPropertyAccess`](../../src/Data/SqlMap/DataMapper/TPropertyAccess.php). |
-| `column` | no | same as `property` | Database column name. Relevant for stored procedure output binding; has no effect on input-only parameters. |
-| `dbType` | no | driver default | SQL type hint passed to the PDO driver, e.g. `VARCHAR`, `INTEGER`, `DECIMAL`, `DATE`. |
-| `type` | no | — | PHP type used when reading the value back from an output parameter. Accepts `string`, `int`, `float`, `bool`. |
-| `nullValue` | no | — | A PHP-side sentinel value that is substituted with SQL `NULL` on write and restored on read. See [nullValue](#nullvalue--mapping-php-sentinels-to-sql-null). |
-| `typeHandler` | no | — | ID of a registered [`TSqlMapTypeHandler`](../../src/Data/SqlMap/DataMapper/TSqlMapTypeHandler.php) that performs custom serialization for this parameter. |
-| `mode` | no | `IN` | Binding direction: `IN`, `OUT`, or `INOUT`. Required for stored procedure output parameters. |
+| `column` | no | — | Database column name. The attribute is stored and has no effect. |
+| `dbType` | no | — | PDO type of the binding. See [dbType](#dbtype--pdo-type-of-the-binding). |
+| `jdbcType` | no | — | JDBC type name, such as `VARCHAR`, `INTEGER`, `BOOLEAN`, or `BLOB`. It sets `dbType` to the matching `PDO::PARAM_*` constant. |
+| `type` | no | — | PHP type that the value converts to before it binds: `string`, `int`, `float`, `bool`, an enum class, or a `DateTimeInterface` class. A null value binds as `NULL`. `javaType` is the same attribute. |
+| `numericScale` | no | — | Number of decimal places. A float value is rounded to this scale before it binds. |
+| `nullValue` | no | — | A PHP-side sentinel value that binds as SQL `NULL`. See [nullValue](#nullvalue--mapping-php-sentinels-to-sql-null). |
+| `typeHandler` | no | — | Class name of a [`TSqlMapTypeHandler`](../../src/Data/SqlMap/DataMapper/TSqlMapTypeHandler.php) that converts the value for this parameter. |
+| `mode` | no | — | `IN`, `OUT`, or `INOUT`. The attribute is stored and has no effect. `direction` is the same attribute. See [mode](#mode--parameter-direction). |
 
 ## Order Matters — Left-to-Right Binding
 
@@ -59,39 +62,54 @@ SqlMap binds each `<parameter>` element to the corresponding `?` placeholder in 
 
 The number of `<parameter>` elements must equal the number of `?` placeholders. A mismatch causes a runtime exception.
 
-## Output Parameters — mode=OUT / INOUT
+## mode — Parameter Direction
 
-When `mode="OUT"` or `mode="INOUT"`, SqlMap registers the parameter as an output binding with the PDO driver and, after statement execution, writes the returned value back to the corresponding property on the parameter object.
+Every parameter binds as an input. SqlMap stores the `mode` attribute and does not read output values back into the parameter object.
 
 ```xml
 <parameterMap id="CalcTaxMap">
-    <parameter property="subtotal"  mode="IN"    dbType="DECIMAL" />
-    <parameter property="taxRate"   mode="IN"    dbType="DECIMAL" />
-    <parameter property="taxAmount" mode="OUT"   dbType="DECIMAL" type="float" />
+    <parameter property="subtotal" mode="IN" type="float" />
+    <parameter property="taxRate"  mode="IN" type="float" />
 </parameterMap>
 
-<procedure id="calculateTax" parameterMap="CalcTaxMap">
-    { CALL sp_calc_tax(?, ?, ?) }
+<procedure id="calculateTax" parameterMap="CalcTaxMap" resultClass="float">
+    CALL sp_calc_tax(?, ?)
 </procedure>
 ```
 
-After `TSqlMapGateway::queryForObject('calculateTax', $order)` returns, `$order->taxAmount` holds the value written by the stored procedure.
+A procedure returns its values through its result set. `TSqlMapGateway::queryForObject('calculateTax', $order)` returns the first row of that result set.
 
-The `type` attribute controls the PHP type used when writing the value back to the object property.
+## dbType — PDO Type of the Binding
+
+| `dbType` | Binding |
+|---|---|
+| omitted or empty | The PDO type of the PHP value: boolean, integer, string, or null. |
+| a `PDO::PARAM_*` constant name, such as `PDO::PARAM_INT` | That PDO type. |
+| any other name, such as `VARCHAR` | No PDO type. PDO binds the value as a string. |
+
+`jdbcType` accepts the JDBC names and sets the matching constant:
+
+| `jdbcType` | `dbType` |
+|---|---|
+| `TINYINT`, `SMALLINT`, `INTEGER`, `BIGINT` | `PDO::PARAM_INT` |
+| `BOOLEAN`, `BIT` | `PDO::PARAM_BOOL` |
+| `BINARY`, `VARBINARY`, `LONGVARBINARY`, `BLOB` | `PDO::PARAM_LOB` |
+| `CHAR`, `VARCHAR`, `LONGVARCHAR`, `NCHAR`, `NVARCHAR`, `CLOB`, `NCLOB` | `PDO::PARAM_STR` |
+| any other name | the name itself |
 
 ## nullValue — Mapping PHP Sentinels to SQL NULL
 
-The `nullValue` attribute defines a PHP-side sentinel that SqlMap treats as SQL `NULL` on the way into the database, and restores when reading the value back out.
+The `nullValue` attribute defines a PHP-side sentinel that SqlMap binds as SQL `NULL`.
 
 ```xml
-<parameter property="middleName" dbType="VARCHAR" nullValue="" />
-<parameter property="score"      dbType="INTEGER" nullValue="-1" />
+<parameter property="middleName" dbType="PDO::PARAM_STR" nullValue="" />
+<parameter property="score"      dbType="PDO::PARAM_INT" nullValue="-1" />
 ```
 
 - An empty string `""` in `middleName` is sent as `NULL`.
 - A score of `-1` is sent as `NULL`.
 
-On retrieval (output parameters), a `NULL` from the database is converted back to the sentinel value.
+An integer or float property value matches `nullValue` by its string form. The sentinel applies to parameters only. A `NULL` that a query returns converts through the `nullValue` of a [`<result>`](resultMap.md#nullvalue).
 
 ## Inline Parameters vs parameterMap
 
@@ -99,26 +117,29 @@ Use inline parameters (e.g., `#property#`) for most `SELECT`, `INSERT`, `UPDATE`
 
 Use a `parameterMap` when:
 
-- The statement calls a stored procedure with `OUT` or `INOUT` parameters.
-- The SQL driver requires explicit `dbType` hints that differ per property.
+- The SQL is written with `?` placeholders.
+- The SQL driver requires explicit `dbType` values that differ per property.
 - A custom `typeHandler` must be applied to specific parameters.
 - The same parameter map is reused across multiple statements.
 
 Full inline parameter syntax is documented in [inline-parameters.md](inline-parameters.md).
 
-## Stored Procedure Example — Input and Output Parameters
+## Stored Procedure Example — Input Parameters
 
-The following example calls a stored procedure that accepts a user ID, looks up the user's account balance, and returns both the balance and a status code.
+The following example calls a stored procedure that accepts a user ID and returns one row with the account balance and a status code. The SQL text is the call syntax of the database.
 
 ```xml
 <parameterMap id="BalanceLookupMap" class="BalanceLookup">
-    <parameter property="userId"     mode="IN"    dbType="INTEGER" />
-    <parameter property="balance"    mode="OUT"   dbType="DECIMAL" type="float" />
-    <parameter property="statusCode" mode="OUT"   dbType="INTEGER" type="int"   />
+    <parameter property="userId" dbType="PDO::PARAM_INT" />
 </parameterMap>
 
-<procedure id="getAccountBalance" parameterMap="BalanceLookupMap">
-    { CALL sp_get_balance(?, ?, ?) }
+<resultMap id="BalanceResult" class="BalanceResult">
+    <result property="balance"    column="balance"     type="float" />
+    <result property="statusCode" column="status_code" type="integer" />
+</resultMap>
+
+<procedure id="getAccountBalance" parameterMap="BalanceLookupMap" resultMap="BalanceResult">
+    CALL sp_get_balance(?)
 </procedure>
 ```
 
@@ -128,13 +149,13 @@ PHP usage:
 $lookup = new BalanceLookup();
 $lookup->userId = 42;
 
-$gateway->queryForObject('getAccountBalance', $lookup);
+$result = $gateway->queryForObject('getAccountBalance', $lookup);
 
-echo $lookup->balance;    // populated by the stored procedure
-echo $lookup->statusCode; // populated by the stored procedure
+echo $result->balance;    // from the result set of the stored procedure
+echo $result->statusCode; // from the result set of the stored procedure
 ```
 
-The parameter object is passed by reference. After execution, `balance` and `statusCode` hold the values written by the stored procedure.
+The parameter object is unchanged after execution.
 
 ---
 
@@ -144,4 +165,4 @@ The parameter object is passed by reference. After execution, `balance` and `sta
 
 - [inline-parameters.md](inline-parameters.md) — `#property#` and `$property$` syntax embedded directly in SQL strings
 - [resultMap.md](resultMap.md) — mapping SQL result columns back to PHP object properties
-- [statements.md](statements.md) — `select`, `insert`, `update`, `delete`, and `procedure` statement tags that reference `parameterMap`
+- [Statements](../statements/README.md) — `select`, `insert`, `update`, `delete`, and `procedure` statement tags that reference `parameterMap`

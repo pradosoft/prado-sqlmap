@@ -58,6 +58,32 @@ Statements with a `cacheModel` build their cache key from the SQL text. Cached s
 
 With `EnableCache="true"`, `TSqlMapConfig` stores the parsed `TSqlMapManager` in the application cache. The serialized form of several classes differs from the framework copy. `TSqlMapConfig` detects this: a cached manager that reports a `Version` other than `TSqlMapManager::VERSION` (the framework copy reports none) is discarded and the manager is rebuilt from the config files on the next request. No cache clearing is needed.
 
+## Upgrading from 1.x to 2.0
+
+2.0 reads the [MyBatis 3](mybatis.md) file formats and adds dynamic SQL, mapper interfaces, and the `SqlSession` methods. 1.x configuration files, mapping files, and `TSqlMapGateway` calls keep working. The changes below affect existing applications.
+
+| Change | 1.x | 2.0 | Action |
+|---|---|---|---|
+| iBATIS dynamic tags (`<dynamic>`, `<isNull>`, `<isEqual>`, `<iterate>`, ...) | The tag text was sent to the database as SQL. | The tags are evaluated. | Review statements that contain these tags. |
+| Unknown element in a statement body | Sent as SQL text. | `TSqlMapConfigurationException` `sqlmap_unknown_dynamic_element`. | Put literal `<` text in a CDATA section. |
+| `#{name}` and `${name}` in SQL | Literal text, except `${name}` of a global property. | A bound parameter and a text substitution. | Write a literal `${` as `\${`. |
+| Statement and map names | One global name space. | Names of a `<mapper namespace="">` file are qualified. A short name resolves when it is unambiguous. | None for `<sqlMap>` files. |
+| Cache keys | Built from the SQL and parameters. | Also include the statement ID. | None. Earlier entries are not reused. |
+| `lazyLoad="true"` | Applied to every `select` property. | Applies to a property whose type is `TList`. Other properties load at once. | None. |
+| Result map columns without a `<result>` | Ignored. | The `autoMappingBehavior` setting is `PARTIAL`. A result map without nested result maps also sets the object property that has the name of the column. Array results are unchanged. | Set `autoMappingBehavior` to `NONE`, or `autoMapping="false"` on a result map, for the 1.x behavior. |
+| Result map `extends` | A parent result replaced the result of the same property in the extending map. | The result of the extending map applies. Parent results come first. | Review maps that redefine a parent property. |
+| Parameter `nullValue` | Matched a string value only. | Also matches an integer or float value by its string form. | |
+| Null parameter with a `type` | Bound the zero value of the type (`''`, `0`, `false`). | Binds NULL. | |
+| `<isEmpty>` | Not evaluated. | Null, `''`, `0`, and an empty array or `Countable` are empty. | |
+| `<typeAlias>` in a mapping file | Ignored. | Registered globally. An alias whose type contains a comma, an iBATIS.NET assembly-qualified name, is skipped. | |
+| `<procedure>` | Not loaded. | Loads as a `<statement>`. Output parameters are not read back. | |
+| `TSqlMapManager::VERSION` | `1.0.0` | `2.0.0`. A cached manager of 1.x is discarded and rebuilt. | None. |
+| Subclass overrides | | `TResultMap::createInstanceOfResult()`, `TSqlMapTypeHandlerRegistry::createInstanceOf()`, and `TMappedStatement::fillResultObjectProperty()` take an added optional argument. | Add the argument to an override. |
+
+The mapper interfaces define classes at run time with `eval()`. An application that does not call `getMapper()` runs no generated code.
+
+Expressions in `test`, `collection`, `value`, and `${}` may call public methods of the parameter object and static methods by `@Class@method()`. Mapping files are code. Load them from trusted locations only.
+
 ## Verifying the move
 
 After installing the package:
