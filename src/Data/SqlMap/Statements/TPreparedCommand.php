@@ -220,9 +220,12 @@ class TPreparedCommand
 				}
 				$dbType = (string) $property->getDbType();
 				if ($isOutput) {
+					$integerOutput = false;
 					if ($value === null && $driverName === 'ibm' && !$property->getIsInput()) {
-						// pdo_ibm needs a string variable for an output parameter.
-						$value = '';
+						// pdo_ibm binds an integer variable to a numeric output parameter
+						// and a string variable to any other.
+						$integerOutput = in_array(strtolower((string) $registry->resolveTypeAlias($property->getType())), ['int', 'integer'], true);
+						$value = $integerOutput ? 0 : '';
 					}
 					$outputs->add($i, $property, $value);
 					if ($outputs->getStrategy() === TOutputParameters::VARIABLE) {
@@ -231,7 +234,7 @@ class TPreparedCommand
 					}
 					if ($outputs->getStrategy() === TOutputParameters::BIND) {
 						$pdoType = $property->getPdoType($value);
-						$pdoType = is_int($pdoType) ? $pdoType : \PDO::PARAM_STR;
+						$pdoType = is_int($pdoType) ? $pdoType : ($integerOutput ? \PDO::PARAM_INT : \PDO::PARAM_STR);
 						$command->bindParameter(
 							++$position,
 							$outputs->getReference($i),
