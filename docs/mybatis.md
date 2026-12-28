@@ -43,7 +43,7 @@ This page maps each MyBatis 3 feature to its prado-sqlmap form.
 | `autoMappingBehavior` | `NONE`, `PARTIAL`, `FULL` | `PARTIAL` | Which result maps map columns that have no `<result>`: none, those without nested result maps, or all. |
 | `useGeneratedKeys` | `true`, `false` | `false` | Every insert statement returns the last insert ID. |
 | `useStatementNamespaces` | `true`, `false` | `false` | A `<sqlMap namespace="">` root qualifies its IDs as a `<mapper>` root does. |
-| `localCacheScope` | `SESSION`, `STATEMENT` | `SESSION` | `SESSION`: the gateway holds the results of select statements. `STATEMENT`: it holds none. |
+| `localCacheScope` | `SESSION`, `STATEMENT` | `STATEMENT` | `SESSION`: the gateway holds the results of select statements. `STATEMENT`: it holds none. The MyBatis default is `SESSION`. |
 | `defaultStatementTimeout` | seconds | none | The time limit of a statement without a `timeout` attribute. |
 
 Automatic mapping applies to a result object. A result map whose class is `array` maps its declared results only. The `autoMapping` attribute of a `<resultMap>` overrides the setting for that map.
@@ -153,7 +153,7 @@ Built-in type aliases: `map`, `hashmap`, `hashtable`, `list`, `arraylist`, and `
 | `insert()` return value | affected row count | generated key |
 | `databaseId` without a provider | not applied | the PDO driver name applies |
 | Second-level cache scope | a namespace | a namespace, stored in a [cache model](configuration/cacheModel.md) |
-| First-level (session) cache | per `SqlSession` | per `TSqlMapGateway`. See [Session Cache](session.md#session-cache). |
+| First-level (session) cache | per `SqlSession`, on by default | per `TSqlMapGateway`, off by default. See [Session Cache](session.md#session-cache). |
 | Lazy loading | proxies of the parent object | `fetchType="lazy"` on a property with a `select` statement: a `TList` collection, or on PHP 8.4 a single object. See [Lazy loading](mappings/resultMap.md#lazy-loading). |
 | Batch executor | `ExecutorType.BATCH` | `startBatch()`; one prepared statement for consecutive executions, one statement sent for each. See [Batch](session.md#batch). |
 | Plugins | `@Intercepts` signatures on four interfaces | `EXECUTE` and `PREPARE` invocations. See [Plugins](session.md#plugins). |

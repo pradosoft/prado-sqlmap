@@ -175,6 +175,7 @@ class TMyBatisPackageTest extends PHPUnit\Framework\TestCase
 			. '<update id="touch">UPDATE users SET active = active</update>'
 			. '</mapper>');
 		$manager->addInterceptor(new TMyBatisPackageTestCounter());
+		$manager->setSetting('localCacheScope', 'SESSION');
 		$rows = $manager->getSqlMapGateway()->queryForList('N.roles');
 		$this->assertSame(['ada', 'ada', 'bob'], array_map(fn ($row) => $row->user, $rows));
 		// Three rows name two users: the nested select runs once for each user.

@@ -12,7 +12,9 @@ A `TSqlMapGateway` is the session of a `TSqlMapManager`, as a `SqlSession` is in
 
 ## Session Cache
 
-The gateway holds the result of each select statement that it executes. A query with the same method, statement, parameter, and arguments returns the held result. The result objects are the same instances.
+The session cache is off by default. The `localCacheScope` setting `SESSION` turns it on.
+
+With the setting `SESSION`, the gateway holds the result of each select statement that it executes. A query with the same method, statement, parameter, and arguments returns the held result. The result objects are the same instances.
 
 ```php
 $a = $sqlmap->queryForObject('User.findById', 42);
@@ -27,7 +29,7 @@ $b = $sqlmap->queryForObject('User.findById', 42);   // no database round trip; 
 | `clearCache()` | cleared |
 | the request ends | discarded with the gateway |
 
-The cache does not see changes that bypass the gateway. Call `clearCache()` after a `TDbCommand` of the connection or an Active Record changes data that a later query reads.
+The cache does not see changes that bypass the gateway. Call `clearCache()` after a `TDbCommand` of the connection or an Active Record changes data that a later query reads. Call it also after a transaction of the connection commits or rolls back without the gateway `commit()` or `rollback()`.
 
 | Query | Cached |
 |---|---|
@@ -45,18 +47,20 @@ The `localCacheScope` setting controls the cache:
 
 | Value | Behavior |
 |---|---|
-| `SESSION` (default) | The gateway holds results as described. |
-| `STATEMENT` | The gateway holds no results. This is the behavior of 1.x. |
+| `STATEMENT` (default) | The gateway holds no results. Each query reads the database. |
+| `SESSION` | The gateway holds results as described. |
 
 ```xml
 <settings>
-    <setting name="localCacheScope" value="STATEMENT"/>
+    <setting name="localCacheScope" value="SESSION"/>
 </settings>
 ```
 
 ```php
-$manager->setSetting('localCacheScope', 'STATEMENT');
+$manager->setSetting('localCacheScope', 'SESSION');
 ```
+
+The default differs from MyBatis, where the scope is `SESSION`. A `SqlSession` lasts for one unit of work. A gateway lasts as long as its manager, and its cache does not see a transaction that ends on the connection.
 
 The session cache is separate from a [`cacheModel`](configuration/cacheModel.md) and a `<cache>`. Those hold results across gateways and, with the `Basic` implementation, across requests.
 

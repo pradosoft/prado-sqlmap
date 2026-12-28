@@ -589,7 +589,8 @@ class TSqlMapGateway extends \Prado\TComponent
 	 * clear the cache. Call this method after data changes by other means, such
 	 * as a command of the connection or Active Record.
 	 *
-	 * The `localCacheScope` setting `STATEMENT` turns the session cache off.
+	 * The session cache is on when the `localCacheScope` setting is `SESSION`.
+	 * The default, `STATEMENT`, holds no results.
 	 * Queries with a row delegate, a `$result` argument, a paged list, or a
 	 * cursor are not cached. The nested `select` statements of a result map are
 	 * cached, except those that load lazily. The cache holds {@see LOCAL_CACHE_SIZE} results.

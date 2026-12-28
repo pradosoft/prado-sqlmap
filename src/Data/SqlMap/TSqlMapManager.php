@@ -96,7 +96,7 @@ class TSqlMapManager extends \Prado\TComponent
 		'autoMappingBehavior' => 'PARTIAL',
 		'useGeneratedKeys' => false,
 		'useStatementNamespaces' => false,
-		'localCacheScope' => 'SESSION',
+		'localCacheScope' => 'STATEMENT',
 		'defaultStatementTimeout' => null,
 	];
 
@@ -236,7 +236,7 @@ class TSqlMapManager extends \Prado\TComponent
 	 * | `autoMappingBehavior` | `NONE`, `PARTIAL`, `FULL` | `PARTIAL` | which result maps map columns without a `<result>`: none, those without nested result maps, or all |
 	 * | `useGeneratedKeys` | boolean | false | every insert statement returns the last insert ID |
 	 * | `useStatementNamespaces` | boolean | false | a `<sqlMap namespace="">` root qualifies the IDs it defines, as a `<mapper namespace="">` root does |
-	 * | `localCacheScope` | `SESSION`, `STATEMENT` | `SESSION` | `SESSION`: the gateway keeps the results of select statements until a statement changes data; `STATEMENT`: it keeps none |
+	 * | `localCacheScope` | `SESSION`, `STATEMENT` | `STATEMENT` | `SESSION`: the gateway keeps the results of select statements until a statement changes data; `STATEMENT`: it keeps none |
 	 * | `defaultStatementTimeout` | seconds | none | execution time limit of a statement without a `timeout` attribute; see {@see \Prado\Data\SqlMap\Statements\TStatementTimeout} |
 	 *
 	 * @param string $name setting name.

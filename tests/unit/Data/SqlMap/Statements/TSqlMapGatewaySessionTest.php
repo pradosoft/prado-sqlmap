@@ -49,6 +49,7 @@ XML;
 		} finally {
 			unlink($file);
 		}
+		$this->manager->setSetting('localCacheScope', 'SESSION');
 		$this->gateway = $this->manager->getSqlMapGateway();
 	}
 
