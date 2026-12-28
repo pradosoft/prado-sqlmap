@@ -478,8 +478,8 @@ class TResultProperty extends \Prado\TComponent
 					break;
 				}
 			}
-			// The zero-based column position applies when the row has no column of the name.
-			if (!$found && $index >= 0 && ($name === null || $name === '' || !array_key_exists($name, $row))) {
+			// The zero-based column position applies to a result without a column name.
+			if (!$found && $index >= 0 && $name === '') {
 				$values = array_values($row);
 				if (isset($values[$index])) {
 					$value = $this->getTypedValue($registry, $values[$index]);

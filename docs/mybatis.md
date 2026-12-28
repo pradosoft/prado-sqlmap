@@ -99,7 +99,7 @@ A `<mapper namespace="Blog">` root registers each statement, result map, paramet
 | `Blog.selectBlog` | that statement |
 | `selectBlog` | the one statement with that short name; an error when two namespaces define it |
 
-A `<sqlMap>` root ignores its `namespace` attribute, as in 1.x, unless the `useStatementNamespaces` setting is `true`.
+A `<sqlMap namespace="Account">` root registers its IDs as written, as in 1.x, unless the `useStatementNamespaces` setting is `true`. The name `Account.id` resolves to the ID `id` of such a file. A name with a namespace that no mapping file declares does not resolve.
 
 ## Database Ids
 
@@ -142,7 +142,7 @@ MyBatis requires a `<databaseIdProvider>` before `databaseId` applies. prado-sql
 | Unit enum | Binds the case name. | The case with the column value as its name, or null. |
 | `DateTimeInterface` | Binds `Y-m-d H:i:s`. | A new instance of the class. `DateTimeInterface` creates a `DateTimeImmutable`. |
 
-Built-in type aliases: `map`, `hashmap`, `hashtable`, `list`, `arraylist`, and `collection` are `array`. `long`, `short`, and `byte` are `integer`. `object` is `stdClass`.
+Built-in type aliases: `map`, `hashmap`, `hashtable`, `list`, `arraylist`, and `collection` are `array`. `long`, `short`, and `byte` are `integer`. `object` is `stdClass`. A class with one of these names takes the place of the alias.
 
 ## Differences From MyBatis
 

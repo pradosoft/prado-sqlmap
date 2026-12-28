@@ -85,6 +85,10 @@ class TSqlMapManager extends \Prado\TComponent
 	 * @var array<string, bool> registered mapper interface names.
 	 */
 	private $_mapperInterfaces = [];
+	/**
+	 * @var array<string, bool> namespaces whose IDs are registered without the namespace.
+	 */
+	private $_unqualifiedNamespaces = [];
 
 	/**
 	 * Settings of the `<settings>` configuration element and their defaults.
@@ -138,7 +142,7 @@ class TSqlMapManager extends \Prado\TComponent
 	 * | Name | Resolves to |
 	 * |---|---|
 	 * | a registered ID | the ID |
-	 * | `namespace.name`, not registered | `name`, when `name` is a registered ID |
+	 * | `namespace.name`, not registered | `name`, when `name` is a registered ID and `namespace` is an unqualified namespace |
 	 * | `name` without a namespace | the single ID of the form `namespace.name` |
 	 *
 	 * @param TMap $map collection indexed by ID.
@@ -158,7 +162,10 @@ class TSqlMapManager extends \Prado\TComponent
 		$name = (string) $name;
 		if (($pos = strrpos($name, '.')) !== false) {
 			$short = substr($name, $pos + 1);
-			return $map->contains($short) ? $short : null;
+			if ($this->isUnqualifiedNamespace(substr($name, 0, $pos)) && $map->contains($short)) {
+				return $short;
+			}
+			return null;
 		}
 		$suffix = '.' . $name;
 		$found = null;
@@ -171,6 +178,29 @@ class TSqlMapManager extends \Prado\TComponent
 			}
 		}
 		return $found;
+	}
+
+	/**
+	 * Records a namespace whose IDs are registered without the namespace.
+	 * A `<sqlMap namespace="">` file has such a namespace when the
+	 * `useStatementNamespaces` setting is false. The name `namespace.name`
+	 * resolves to the ID `name` for these namespaces.
+	 * @param string $namespace namespace name.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function addUnqualifiedNamespace($namespace)
+	{
+		$this->_unqualifiedNamespaces[(string) $namespace] = true;
+	}
+
+	/**
+	 * @param string $namespace namespace name.
+	 * @return bool whether the IDs of the namespace are registered without the namespace.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function isUnqualifiedNamespace($namespace)
+	{
+		return isset($this->_unqualifiedNamespaces[(string) $namespace]);
 	}
 
 	/**

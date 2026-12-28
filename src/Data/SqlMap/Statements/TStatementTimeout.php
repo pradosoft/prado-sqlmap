@@ -42,17 +42,17 @@ class TStatementTimeout
 	/** @var ?\WeakMap the restore statements of the connections with a changed limit. */
 	private static ?\WeakMap $_pending = null;
 
+	/** @var ?\WeakMap the timeout that set the current limit of each connection. */
+	private static ?\WeakMap $_owners = null;
+
 	private $_connection;
-	private ?string $_reset;
 
 	/**
 	 * @param \Prado\Data\TDbConnection $connection database connection.
-	 * @param ?string $reset SQL that restores the default limit of the session.
 	 */
-	protected function __construct($connection, ?string $reset)
+	protected function __construct($connection)
 	{
 		$this->_connection = $connection;
-		$this->_reset = $reset;
 	}
 
 	/**
@@ -103,10 +103,13 @@ class TStatementTimeout
 		}
 		self::restore($connection);
 		$pdo->exec($sql[0]);
+		$timeout = new self($connection);
 		self::$_pending ??= new \WeakMap();
 		self::$_pending[$connection] = $sql[1];
+		self::$_owners ??= new \WeakMap();
+		self::$_owners[$connection] = \WeakReference::create($timeout);
 		self::$_timeouts ??= new \WeakMap();
-		self::$_timeouts[$command] = new self($connection, $sql[1]);
+		self::$_timeouts[$command] = $timeout;
 	}
 
 	/**
@@ -133,10 +136,12 @@ class TStatementTimeout
 
 	/**
 	 * Restores the default limit of the session when the command is released.
+	 * A timeout restores the limit it set. A limit that a later {@see apply}
+	 * set on the connection stays.
 	 */
 	public function __destruct()
 	{
-		if (self::$_pending !== null && isset(self::$_pending[$this->_connection]) && self::$_pending[$this->_connection] === $this->_reset) {
+		if (self::$_owners !== null && isset(self::$_owners[$this->_connection]) && self::$_owners[$this->_connection]->get() === $this) {
 			self::restore($this->_connection);
 		}
 	}

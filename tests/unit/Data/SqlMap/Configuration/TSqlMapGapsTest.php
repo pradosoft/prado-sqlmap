@@ -29,6 +29,11 @@ class TSqlMapGapsTestFlagHandler extends TSqlMapTypeHandler
 	}
 }
 
+class Collection
+{
+	public $id;
+}
+
 class TSqlMapGapsTestOwner
 {
 	public $id;
@@ -99,10 +104,10 @@ class TSqlMapGapsTest extends PHPUnit\Framework\TestCase
 			. '<result property="second" columnIndex="1"/>'
 			. '<result property="first" columnIndex="0" type="integer"/>'
 			. '<result property="named" column="c" columnIndex="0"/>'
-			. '<result property="fallback" column="missing" columnIndex="2"/>'
+			. '<result property="absent" column="missing" columnIndex="2"/>'
 			. '</resultMap><select id="s" resultMap="r">SELECT 10 AS a, \'b\' AS b, \'c\' AS c</select></sqlMap>');
 		$this->assertSame(
-			['second' => 'b', 'first' => 10, 'named' => 'c', 'fallback' => 'c'],
+			['second' => 'b', 'first' => 10, 'named' => 'c', 'absent' => null],
 			$manager->getSqlMapGateway()->queryForObject('s')
 		);
 	}
@@ -200,11 +205,64 @@ class TSqlMapGapsTest extends PHPUnit\Framework\TestCase
 	public function testTimeoutIsHarmlessOnADriverWithoutALimit()
 	{
 		$manager = $this->createManager('<configuration><settings><setting name="defaultStatementTimeout" value="5"/></settings>'
-			. '<mapper namespace="T"><select id="a" resultType="int" timeout="1">SELECT 1</select>'
-			. '<select id="b" resultType="int">SELECT 2</select></mapper></configuration>');
+			. '<select id="a" resultType="int" timeout="1">SELECT 1</select>'
+			. '<select id="b" resultType="int">SELECT 2</select></configuration>');
 		$this->assertSame('5', $manager->getSetting('defaultStatementTimeout'));
-		$this->assertSame('1', $manager->getMappedStatement('T.a')->getStatement()->getTimeout());
-		$this->assertSame(1, $manager->getSqlMapGateway()->queryForObject('T.a'));
-		$this->assertSame(2, $manager->getSqlMapGateway()->queryForObject('T.b'));
+		$this->assertSame('1', $manager->getMappedStatement('a')->getStatement()->getTimeout());
+		$this->assertSame(1, $manager->getSqlMapGateway()->queryForObject('a'));
+		$this->assertSame(2, $manager->getSqlMapGateway()->queryForObject('b'));
+	}
+
+	public function testQualifiedNameResolvesInItsOwnNamespaceOnly()
+	{
+		$manager = $this->createManager('<sqlMap namespace="Legacy"><select id="count" resultClass="int">SELECT 1</select></sqlMap>');
+		$this->assertTrue($manager->isUnqualifiedNamespace('Legacy'));
+		$this->assertSame('count', $manager->resolveStatementName('count'));
+		$this->assertSame('count', $manager->resolveStatementName('Legacy.count'));
+		$this->assertNull($manager->resolveStatementName('Nope.count'));
+		$this->expectException(\Prado\Data\SqlMap\DataMapper\TSqlMapUndefinedException::class);
+		$manager->getMappedStatement('Nope.count');
+	}
+
+	public function testQualifiedNameOfAMapperHasNoShortFallback()
+	{
+		$manager = $this->createManager('<mapper namespace="A"><select id="one" resultType="int">SELECT 1</select></mapper>');
+		$this->assertFalse($manager->isUnqualifiedNamespace('A'));
+		$this->assertSame('A.one', $manager->resolveStatementName('one'));
+		$this->assertNull($manager->resolveStatementName('B.one'));
+	}
+
+	public function testDatabaseIdIsAvailableToDynamicSql()
+	{
+		$manager = $this->createManager('<mapper namespace="D"><select id="which" resultType="string">SELECT '
+			. '<choose><when test="_databaseId == \'sqlite\'">\'lite\'</when><otherwise>\'other\'</otherwise></choose>'
+			. '</select></mapper>');
+		$this->assertSame('sqlite', $manager->getDatabaseId());
+		$this->assertSame('lite', $manager->getSqlMapGateway()->queryForObject('D.which'));
+		$this->assertStringContainsString("'lite'", $manager->getMappedStatement('D.which')->getSqlString());
+	}
+
+	public function testClassWithTheNameOfABuiltInAliasIsTheClass()
+	{
+		$registry = new TSqlMapTypeHandlerRegistry();
+		$this->assertSame('Collection', $registry->resolveTypeAlias('Collection'));
+		$this->assertSame('array', $registry->resolveTypeAlias('list'));
+		$this->assertSame('array', $registry->resolveTypeAlias('map'));
+		$registry->registerTypeAlias('collection', 'stdClass');
+		$this->assertSame('stdClass', $registry->resolveTypeAlias('Collection'));
+		$manager = $this->createManager('<sqlMap><select id="s" resultClass="Collection">SELECT 7 AS id</select></sqlMap>');
+		$this->assertInstanceOf(Collection::class, $manager->getSqlMapGateway()->queryForObject('s'));
+	}
+
+	public function testBinaryStringBindsAsALob()
+	{
+		$connection = new TDbConnection('sqlite::memory:');
+		$connection->setActive(true);
+		$connection->createCommand('CREATE TABLE blobs (data BLOB)')->execute();
+		$manager = $this->createManager('<mapper namespace="B">'
+			. '<insert id="add">INSERT INTO blobs VALUES (#{data,jdbcType=BLOB})</insert>'
+			. '<select id="kind" resultType="string">SELECT typeof(data) FROM blobs</select></mapper>', $connection);
+		$manager->getSqlMapGateway()->insert('B.add', ['data' => "\x00\x01binary"]);
+		$this->assertSame('blob', $manager->getSqlMapGateway()->queryForObject('B.kind'));
 	}
 }

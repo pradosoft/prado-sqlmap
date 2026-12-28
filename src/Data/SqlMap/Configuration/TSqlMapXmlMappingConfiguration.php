@@ -246,7 +246,9 @@ class TSqlMapXmlMappingConfiguration extends TSqlMapXmlConfigBuilder
 	/**
 	 * Determines the namespace of a mapping document.
 	 * A `<mapper namespace="">` root has a namespace. A `<sqlMap namespace="">`
-	 * root has one when the `useStatementNamespaces` setting is true.
+	 * root has one when the `useStatementNamespaces` setting is true. Otherwise
+	 * the manager records the namespace as unqualified, and `namespace.name`
+	 * resolves to the ID `name`.
 	 * @param \SimpleXmlElement $document mapping document.
 	 * @return ?string namespace, null when the IDs of the document are not qualified.
 	 * @since 2.0.0 (prado-sqlmap)
@@ -260,6 +262,7 @@ class TSqlMapXmlMappingConfiguration extends TSqlMapXmlConfigBuilder
 		if (strtolower($document->getName()) === 'mapper' || $this->_manager->getSetting('useStatementNamespaces')) {
 			return $namespace;
 		}
+		$this->_manager->addUnqualifiedNamespace($namespace);
 		return null;
 	}
 

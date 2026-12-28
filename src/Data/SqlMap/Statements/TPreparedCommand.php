@@ -99,7 +99,11 @@ class TPreparedCommand
 	{
 		$sqlText = $statement->getSQLText();
 
-		$prepared = $sqlText->getPreparedStatement($parameterObject);
+		if ($sqlText instanceof TDynamicSql) {
+			$prepared = $sqlText->createPreparedStatement($parameterObject, $manager->getDatabaseId());
+		} else {
+			$prepared = $sqlText->getPreparedStatement($parameterObject);
+		}
 		$connection->setActive(true);
 		$sql = $prepared->getPreparedSql();
 		$this->_outputs = $outputs = $this->createOutputParameters($connection, $prepared, $statement);
@@ -230,6 +234,10 @@ class TPreparedCommand
 				}
 				$position++;
 				$pdoType = $property->getPdoType($value);
+				if ($pdoType === \PDO::PARAM_LOB && is_string($value) && $driverName === 'oci') {
+					// pdo_oci binds a LOB parameter as a LOB locator; a string binds without a type.
+					$pdoType = false;
+				}
 				// null: the type follows the value, and may stay null for a driver
 				// that takes untyped parameters, as pdo_ibm does for a null.
 				$pdoType ??= $command->getColumnTypeFromValue($value);

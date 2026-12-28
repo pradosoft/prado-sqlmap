@@ -25,9 +25,12 @@ class TSqlMapTypeHandlerRegistry
 	private $_dbTypeHandlers = [];
 	private $_typeAliases = [];
 	private $_classKinds = [];
+	/** @var array<string, bool> whether a class has the name of a built-in type alias. */
+	private $_aliasClasses = [];
 
 	/**
-	 * Type aliases that every registry defines.
+	 * Type aliases that every registry defines. A class with the name of an
+	 * alias takes the place of the alias.
 	 * @since 2.0.0 (prado-sqlmap)
 	 */
 	public const BUILTIN_TYPE_ALIASES = [
@@ -119,6 +122,7 @@ class TSqlMapTypeHandlerRegistry
 	 * | Alias | Type |
 	 * |---|---|
 	 * | an alias of {@see registerTypeAlias} | the registered type |
+	 * | the name of a class, as `Collection` | the class |
 	 * | `map`, `hashmap`, `hashtable`, `list`, `arraylist`, `collection` | `array` |
 	 * | `long`, `short`, `byte` | `integer` |
 	 * | `object` | `stdClass` |
@@ -133,7 +137,14 @@ class TSqlMapTypeHandlerRegistry
 			return $type;
 		}
 		$key = strtolower((string) $type);
-		return $this->_typeAliases[$key] ?? self::BUILTIN_TYPE_ALIASES[$key] ?? $type;
+		if (isset($this->_typeAliases[$key])) {
+			return $this->_typeAliases[$key];
+		}
+		if (isset(self::BUILTIN_TYPE_ALIASES[$key])) {
+			$isClass = $this->_aliasClasses[$key] ??= class_exists((string) $type);
+			return $isClass ? $type : self::BUILTIN_TYPE_ALIASES[$key];
+		}
+		return $type;
 	}
 
 	/**

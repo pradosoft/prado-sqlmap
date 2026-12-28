@@ -64,7 +64,7 @@ The runtime class for result maps is [`TResultMap`](../../src/Data/SqlMap/Config
 |---|---|---|
 | `property` | Yes | Name of the property on the result object to set. Supports dot-notation for nested access (e.g., `Address.City`). |
 | `column` | No | Column name in the result set. Required for a property that reads a column. For multi-column `select` parameters use the form `ParamName=ColumnName,…`. |
-| `columnIndex` | No | Zero-based position of the column in the row. It applies when the result has no `column`, or the row has no column of that name. See [columnIndex](#columnindex). |
+| `columnIndex` | No | Zero-based position of the column in the row. It applies when the result has no `column`. See [columnIndex](#columnindex). |
 | `type` | No | PHP type to coerce the column value to: `string`, `integer`, `float`, `boolean`, an enum class, a `DateTimeInterface` class such as `DateTimeImmutable`, or a registered type alias. `TList` and `array` mark a collection property. Any other name leaves the value unchanged. When omitted, the property receives the value as the driver returns it. |
 | `dbType` | No | Database type of the column. Among several [type handlers](../configuration/typeHandler.md#several-handlers-for-one-type) registered for the `type`, the handler with the same `dbType` applies. |
 | `nullValue` | No | PHP value assigned to the property when the column value is SQL `NULL`. See [nullValue](#nullvalue). |
@@ -366,7 +366,7 @@ The `columnIndex` attribute is the zero-based position of a column in the row. T
 |---|---|
 | `column` only | The value of the named column. |
 | `column` and `columnIndex`, the row has the named column | The value of the named column. |
-| `column` and `columnIndex`, the row has no column of that name | The value at the position. |
+| `column` and `columnIndex`, the row has no column of that name | `null`, or the `nullValue`. |
 | `columnIndex` only | The value at the position. |
 | `columnIndex` beyond the last column | `null`, or the `nullValue`. |
 

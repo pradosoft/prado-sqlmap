@@ -209,14 +209,14 @@ class TMyBatisPackageTest extends PHPUnit\Framework\TestCase
 	{
 		$manager = $this->createManager('<configuration><environments default="a"><environment id="a">'
 			. '<transactionManager type="managed"/></environment></environments>'
-			. '<mapper namespace="T"><insert id="add">INSERT INTO roles VALUES (#{id}, #{role})</insert></mapper></configuration>');
+			. '<insert id="add">INSERT INTO roles VALUES (#{id}, #{role})</insert></configuration>');
 		$this->assertSame('MANAGED', $manager->getTransactionManagerType());
 		$this->assertTrue($manager->getIsTransactionManaged());
 		$gateway = $manager->getSqlMapGateway();
 		$this->assertNull($gateway->beginTransaction());
 		$transaction = $this->connection->beginTransaction();
 		$gateway->startBatch();
-		$gateway->insert('T.add', ['id' => 9, 'role' => 'x']);
+		$gateway->insert('add', ['id' => 9, 'role' => 'x']);
 		$this->assertFalse($gateway->commit());
 		$this->assertTrue($transaction->getActive());
 		$this->assertFalse($gateway->rollback());

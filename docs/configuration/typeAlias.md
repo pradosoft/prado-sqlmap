@@ -52,7 +52,7 @@ A `<package name="">` child of `<typeAliases>` registers each class and enum of 
 
 ## Built-in Aliases
 
-Every manager defines the following aliases. A user-defined alias of the same name takes precedence.
+Every manager defines the following aliases. A user-defined alias of the same name takes precedence. A class of the same name also takes precedence.
 
 | Alias(es)            | Resolved type  |
 |----------------------|----------------|

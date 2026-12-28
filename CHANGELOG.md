@@ -33,7 +33,7 @@ Adopts the formats and features of [MyBatis 3](https://mybatis.org/mybatis-3/), 
 - `<transactionManager type="MANAGED">` leaves the transactions of the connection to the application. `TSqlMapManager::getTransactionManagerType()` and `setTransactionManagerType()`.
 - Mapper attributes `TMapperOptions`, `TMapperParam`, `TMapperResults`, and `TMapperResult`, and the `provider` and `timeout` arguments of the statement attributes. `<provider type="" method=""/>` in a statement body; class `TProviderSqlNode`.
 - `notNullColumn` on `<association>` and `<collection>`.
-- `columnIndex` on a result reads a column by its zero-based position when the row has no column of the `column` name.
+- `columnIndex` on a result without a `column` reads a column by its zero-based position.
 - A cache model `flushInterval` applies to `LRU` and `FIFO` caches.
 - Several type handlers of one `type` with different `dbType` values. A result or parameter with a `dbType` uses the handler of that `dbType`.
 - The nested `select` statements of a result map use the session cache when it is on.

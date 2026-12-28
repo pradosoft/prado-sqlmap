@@ -137,7 +137,11 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 
 	public function getSqlString()
 	{
-		return $this->getStatement()->getSqlText()->getPreparedStatement()->getPreparedSql();
+		$sqlText = $this->getStatement()->getSqlText();
+		if ($sqlText instanceof TDynamicSql) {
+			return $sqlText->createPreparedStatement(null, $this->getManager()->getDatabaseId())->getPreparedSql();
+		}
+		return $sqlText->getPreparedStatement()->getPreparedSql();
 	}
 
 	/**

@@ -61,4 +61,21 @@ class PgsqlStatementTimeoutTest extends PHPUnit\Framework\TestCase
 		$this->assertSame('9s', $gateway->queryForObject('T.show'));
 		$this->assertSame('4s', $gateway->queryForObject('T.limit'));
 	}
+
+	public function testLimitHoldsWhenACommandIsReused()
+	{
+		$default = $this->connection->createCommand('SHOW statement_timeout')->queryScalar();
+		$show = $this->connection->createCommand('SHOW statement_timeout');
+		$first = $this->connection->createCommand('SELECT 1');
+		\Prado\Data\SqlMap\Statements\TStatementTimeout::apply($first, 4);
+		$this->assertSame('4s', $show->queryScalar());
+		\Prado\Data\SqlMap\Statements\TStatementTimeout::apply($first, 4);
+		$this->assertSame('4s', $show->queryScalar());
+		$second = $this->connection->createCommand('SELECT 2');
+		\Prado\Data\SqlMap\Statements\TStatementTimeout::apply($second, 6);
+		unset($first);
+		$this->assertSame('6s', $show->queryScalar());
+		unset($second);
+		$this->assertSame($default, $show->queryScalar());
+	}
 }

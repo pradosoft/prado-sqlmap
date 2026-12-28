@@ -182,7 +182,7 @@ Another file then references the fully-qualified ID:
 | `<mapper namespace="X">` | `X.id`. An `id` that contains a `.` is unchanged. |
 | No `namespace` | The `id` attribute as written. |
 
-A name without a namespace resolves to the single ID of the form `Namespace.name`. It throws `TSqlMapConfigurationException` when more than one ID has that form. See [Namespaces](../mybatis.md#namespaces) and [Settings](../mybatis.md#settings).
+The name `X.id` resolves to the ID `id` when a `<sqlMap namespace="X">` file registers its IDs as written. A name with a namespace that no mapping file declares does not resolve. A name without a namespace resolves to the single ID of the form `Namespace.name`. It throws `TSqlMapConfigurationException` when more than one ID has that form. See [Namespaces](../mybatis.md#namespaces) and [Settings](../mybatis.md#settings).
 
 Unqualified IDs must be unique across all loaded mapping files.
 
