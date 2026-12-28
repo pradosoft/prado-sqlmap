@@ -39,7 +39,14 @@ abstract class ProcedureOutputTest extends PHPUnit\Framework\TestCase
 		try {
 			$this->connection = (new static::$configClass())->getConnection();
 			$this->connection->setActive(true);
-			foreach (array_merge(static::$dropSql, static::$createSql) as $sql) {
+			foreach (static::$dropSql as $sql) {
+				try {
+					$this->connection->createCommand($sql)->execute();
+				} catch (\Throwable $e) {
+					// The procedure does not exist yet.
+				}
+			}
+			foreach (static::$createSql as $sql) {
 				$this->connection->createCommand($sql)->execute();
 			}
 		} catch (\Throwable $e) {

@@ -26,7 +26,7 @@ The `#property#` form creates a PDO bound parameter. The value is passed as a pr
 | `TINYINT`, `SMALLINT`, `INTEGER`, `INT`, `BIGINT`, `INT16`, `INT32`, `INT64` | an integer or an integer string | `PDO::PARAM_INT` |
 | `BOOLEAN`, `BOOL`, `BIT` | a boolean | `PDO::PARAM_BOOL` |
 | `CHAR`, `VARCHAR`, `LONGVARCHAR`, `NCHAR`, `NVARCHAR`, `CLOB`, `NCLOB`, `TEXT`, `STRING` | a scalar other than a boolean | `PDO::PARAM_STR` |
-| `BINARY`, `VARBINARY`, `LONGVARBINARY`, `BLOB` | a string or a stream | `PDO::PARAM_LOB`. On Oracle a string binds without a type. |
+| `BINARY`, `VARBINARY`, `LONGVARBINARY`, `BLOB` | a string or a stream | `PDO::PARAM_LOB`. On Oracle and SQL Server a string binds without a type. |
 | one of the names above | any other value | No PDO type. |
 | any other name, such as `DECIMAL`, `NUMERIC`, `DATE`, or `TIMESTAMP` | any | No PDO type. |
 

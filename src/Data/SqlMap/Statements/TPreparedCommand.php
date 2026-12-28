@@ -234,8 +234,9 @@ class TPreparedCommand
 				}
 				$position++;
 				$pdoType = $property->getPdoType($value);
-				if ($pdoType === \PDO::PARAM_LOB && is_string($value) && $driverName === 'oci') {
-					// pdo_oci binds a LOB parameter as a LOB locator; a string binds without a type.
+				if ($pdoType === \PDO::PARAM_LOB && is_string($value) && in_array($driverName, ['oci', 'sqlsrv'], true)) {
+					// pdo_oci binds a LOB parameter as a LOB locator and pdo_sqlsrv
+					// re-encodes its value; a string binds without a type.
 					$pdoType = false;
 				}
 				// null: the type follows the value, and may stay null for a driver
