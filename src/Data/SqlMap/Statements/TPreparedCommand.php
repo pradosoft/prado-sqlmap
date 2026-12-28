@@ -251,6 +251,11 @@ class TPreparedCommand
 					// re-encodes its value; a string binds without a type.
 					$pdoType = false;
 				}
+				if ($pdoType === \PDO::PARAM_LOB && is_string($value) && $driverName === 'ibm') {
+					// pdo_ibm sets the length of a bound LOB string to zero after it
+					// executes. The command binds a copy that no other variable shares.
+					$value = strrev(strrev($value));
+				}
 				// null: the type follows the value, and may stay null for a driver
 				// that takes untyped parameters, as pdo_ibm does for a null.
 				$pdoType ??= $command->getColumnTypeFromValue($value);
