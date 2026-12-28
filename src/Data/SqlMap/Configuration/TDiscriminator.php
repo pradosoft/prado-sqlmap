@@ -34,7 +34,7 @@ class TDiscriminator extends \Prado\TComponent
 	private $_column;
 	private $_type;
 	private $_typeHandler;
-	private $_columnIndex;
+	private $_columnIndex = -1;
 	private $_nullValue;
 	private $_mapping;
 	private $_resultMaps = [];

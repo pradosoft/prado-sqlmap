@@ -27,6 +27,16 @@ Adopts the formats and features of [MyBatis 3](https://mybatis.org/mybatis-3/), 
 - Stored-procedure output parameters. A parameter with `mode` (or `direction`) `OUT` or `INOUT` receives its value from the database after the statement executes. `sqlsrv`, `oci`, `ibm`, and `odbc` bind the parameter with `PDO::PARAM_INPUT_OUTPUT` and the new `size` attribute; `mysql` uses session variables; other drivers read the first result row. Class `TOutputParameters`. Verified on PostgreSQL and MySQL. See [mode](docs/mappings/parameterMap.md#mode--parameter-direction).
 - Session cache. `TSqlMapGateway` holds the results of select statements until a write statement, `commit()`, `rollback()`, `flushCaches()`, or the new `clearCache()`. The `localCacheScope` setting is `SESSION` (default) or `STATEMENT` (off). See [Session Cache](docs/session.md#session-cache).
 - Batch. `TSqlMapGateway::startBatch()`, `flushStatements()`, `executeBatch()`, and `getIsBatchActive()` queue write statements and execute them in one transaction with a shared prepared statement. `TSqlMapBatchResult` holds the results. See [Batch](docs/session.md#batch).
+- Lazy single-object associations on PHP 8.4 and later. A result property with a `select` and `lazyLoad="true"` (or `fetchType="lazy"`) holds a lazy object of its class, which loads on first use. Class `TLazyLoadObject`. A lazy `TList` property loads without a `listClass` on its statement.
+- `<package name="">` in `<typeAliases>`, `<typeHandlers>`, and `<mappers>` registers the classes of a PSR-4 namespace. `<mapper url="">` loads a mapping file from a `file://` URL or a path.
+- Statement `timeout` and the `defaultStatementTimeout` setting limit execution time on `pgsql`, `mysql`, and `sqlsrv`. Class `TStatementTimeout`. Verified on PostgreSQL.
+- `<transactionManager type="MANAGED">` leaves the transactions of the connection to the application. `TSqlMapManager::getTransactionManagerType()` and `setTransactionManagerType()`.
+- Mapper attributes `TMapperOptions`, `TMapperParam`, `TMapperResults`, and `TMapperResult`, and the `provider` and `timeout` arguments of the statement attributes. `<provider type="" method=""/>` in a statement body; class `TProviderSqlNode`.
+- `notNullColumn` on `<association>` and `<collection>`.
+- `columnIndex` on a result reads a column by its zero-based position when the row has no column of the `column` name.
+- A cache model `flushInterval` applies to `LRU` and `FIFO` caches.
+- Several type handlers of one `type` with different `dbType` values. A result or parameter with a `dbType` uses the handler of that `dbType`.
+- The nested `select` statements of a result map use the session cache.
 - Plugins. `ISqlMapInterceptor` and `TSqlMapInvocation` in `Prado\Data\SqlMap\Plugin` intercept the statement methods of the gateway and the creation of each database command. `<plugins><plugin interceptor="">` and `TSqlMapManager::addInterceptor()` register them. See [Plugins](docs/session.md#plugins).
 - iBATIS forms that the documentation described and the loader rejected or ignored: `<cacheModel size="">` and `<property name="size">` set `CacheSize`; `readOnly` and `serialize` on `<cacheModel>`, `class` on `<parameterMap>`, `dbType` on `<result>`, and `remapResults` on a statement are accepted; `<subMap>` may be nested in `<discriminator>`; `groupBy` accepts result property names as well as column names.
 
@@ -37,6 +47,7 @@ Adopts the formats and features of [MyBatis 3](https://mybatis.org/mybatis-3/), 
 - An unknown element in a statement body throws `sqlmap_unknown_dynamic_element`.
 - The `autoMappingBehavior` setting defaults to `PARTIAL`, as in MyBatis. A result map without nested result maps sets the object properties that match its undeclared columns. `NONE` restores the 1.x behavior.
 - A repeated query through one gateway returns the result that the session cache holds, with the same result objects. `localCacheScope` `STATEMENT` restores the 1.x behavior.
+- A parameter `dbType` or `jdbcType` with an integer, boolean, character, or binary type name binds with the matching PDO type when the value fits it. The names bound without a type. `TParameterProperty::setJdbcType()` keeps the name; `getPdoType()` returns the PDO type.
 - Cache keys include the statement ID.
 - `lazyLoad` applies to a `select` property whose type is `TList`.
 - `TResultMap::createInstanceOfResult()`, `TSqlMapTypeHandlerRegistry::createInstanceOf()`, and `TMappedStatement::fillResultObjectProperty()` take an added optional argument.

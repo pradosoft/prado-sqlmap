@@ -103,3 +103,13 @@ sqlmap_too_many_results					= Statement ''{0}'' returned {1} results for selectO
 
 # Plugin (2.0)
 sqlmap_invalid_interceptor				= The plugin interceptor ''{0}'' in file ''{1}'' does not implement ISqlMapInterceptor.
+
+# TLazyLoadObject.php (2.0)
+sqlmap_lazy_object_not_loaded			= The lazy-loaded statement ''{0}'' did not return one object of class ''{1}''; it returned ''{2}''.
+
+# TSqlMapXmlConfiguration.php (2.0, packages and mapper URLs)
+sqlmap_package_not_found				= No PSR-4 directory holds the namespace ''{0}'' of a <package> element in file ''{1}''.
+sqlmap_unsupported_mapper_url			= The mapper url ''{0}'' in file ''{1}'' is not a file URL or a file path.
+
+# TProviderSqlNode.php (2.0)
+sqlmap_provider_method_undefined		= The SQL provider method ''{0}::{1}'' is undefined or returns no SQL text.

@@ -19,13 +19,20 @@ The `#property#` form creates a PDO bound parameter. The value is passed as a pr
 
 **`dbType`** selects the PDO type of the binding:
 
-| `dbType` | Binding |
-|---|---|
-| omitted or empty | The PDO type of the PHP value: boolean, integer, string, or null. |
-| a `PDO::PARAM_*` constant name, such as `PDO::PARAM_INT` | That PDO type. |
-| any other name, such as `VarChar` | No PDO type. PDO binds the value as a string. |
+| `dbType` | PHP value | Binding |
+|---|---|---|
+| omitted or empty | any | The PDO type of the PHP value: boolean, integer, string, or null. |
+| a `PDO::PARAM_*` constant name, such as `PDO::PARAM_INT` | any | That PDO type. |
+| `TINYINT`, `SMALLINT`, `INTEGER`, `INT`, `BIGINT`, `INT16`, `INT32`, `INT64` | an integer or an integer string | `PDO::PARAM_INT` |
+| `BOOLEAN`, `BOOL`, `BIT` | a boolean | `PDO::PARAM_BOOL` |
+| `CHAR`, `VARCHAR`, `LONGVARCHAR`, `NCHAR`, `NVARCHAR`, `CLOB`, `NCLOB`, `TEXT`, `STRING` | a scalar other than a boolean | `PDO::PARAM_STR` |
+| `BINARY`, `VARBINARY`, `LONGVARBINARY`, `BLOB` | a string or a stream | `PDO::PARAM_LOB` |
+| one of the names above | any other value | No PDO type. |
+| any other name, such as `DECIMAL`, `NUMERIC`, `DATE`, or `TIMESTAMP` | any | No PDO type. |
 
-The colon separates the parts of the colon form, so a `PDO::PARAM_*` name goes in the [named options](#named-options) form: `#Id,dbType=PDO::PARAM_INT#`.
+Names match in any letter case. A value without a PDO type binds with the default of the PDO driver.
+
+`#Id:INTEGER#` binds an integer. The colon separates the parts of the colon form, so a `PDO::PARAM_*` name goes in the [named options](#named-options) form: `#Id,dbType=PDO::PARAM_INT#`. A `dbType` also selects among several [type handlers](../configuration/typeHandler.md#several-handlers-for-one-type) of the `type` of the parameter.
 
 **`nullValue`** is a sentinel: when the property equals this value at runtime, `null` is bound instead. An integer or float property value matches by its string form. In the colon form, `nullValue` may contain colons and may not contain commas.
 
@@ -43,7 +50,7 @@ The comma form follows the property name with `name=value` pairs. Each name is a
 | Option | Effect |
 |---|---|
 | `type` | PHP type that the value converts to before it binds. A null value binds as `NULL`. |
-| `dbType` | PDO type of the binding, as in the table above. |
+| `dbType` | PDO type of the binding, as in the table above. `jdbcType` is the same option. |
 | `nullValue` | Sentinel value that binds as `NULL`. |
 | `typeHandler` | Class name of a [`TSqlMapTypeHandler`](../../src/Data/SqlMap/DataMapper/TSqlMapTypeHandler.php) that converts the value. |
 

@@ -160,6 +160,12 @@ class TPreparedCommand
 			}
 		}
 		$this->applyParameterMap($manager, $command, $prepared, $statement, $parameterObject, $outputs);
+		$timeout = $statement->getTimeout() ?? $manager->getSetting('defaultStatementTimeout');
+		if ($timeout !== null && $timeout !== '' && (int) $timeout > 0) {
+			TStatementTimeout::apply($command, (int) $timeout);
+		} else {
+			TStatementTimeout::restore($connection);
+		}
 
 		return $command;
 	}
@@ -211,7 +217,8 @@ class TPreparedCommand
 						continue;
 					}
 					if ($outputs->getStrategy() === TOutputParameters::BIND) {
-						$pdoType = strpos($dbType, 'PDO::') === 0 ? constant($dbType) : \PDO::PARAM_STR;
+						$pdoType = $property->getPdoType($value);
+						$pdoType = is_int($pdoType) ? $pdoType : \PDO::PARAM_STR;
 						$command->bindParameter(
 							++$position,
 							$outputs->getReference($i),
@@ -222,18 +229,13 @@ class TPreparedCommand
 					}
 				}
 				$position++;
-				if ($dbType === '') {
-					// null: the driver takes untyped parameters, as pdo_ibm does for a null.
-					$pdoType = $command->getColumnTypeFromValue($value);
-					if ($pdoType !== null) {
-						$command->bindValue($position, $value, $pdoType);
-					} else {
-						$command->bindValue($position, $value);
-					}
-				} elseif (strpos($dbType, 'PDO::') === 0) {
-					$command->bindValue($position, $value, constant($dbType));
-				} //assumes PDO types, e.g. PDO::PARAM_INT
-				else {
+				$pdoType = $property->getPdoType($value);
+				// null: the type follows the value, and may stay null for a driver
+				// that takes untyped parameters, as pdo_ibm does for a null.
+				$pdoType ??= $command->getColumnTypeFromValue($value);
+				if (is_int($pdoType)) {
+					$command->bindValue($position, $value, $pdoType);
+				} else {
 					$command->bindValue($position, $value);
 				}
 			}

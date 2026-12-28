@@ -26,11 +26,11 @@ This page maps each MyBatis 3 feature to its prado-sqlmap form.
 |---|---|
 | `<properties resource="">`, `<property>` | Supported. The resource is a `name=value` properties file. |
 | `<settings>` | Supported for the settings in [Settings](#settings). An unknown setting is a configuration error. |
-| `<typeAliases>`, `<typeAlias>` | Supported. `<package>` is not. |
-| `<typeHandlers>`, `<typeHandler handler="" javaType="" jdbcType="">` | Supported. `<package>` is not. |
-| `<environments>`, `<environment>`, `<dataSource>` | Supported. The data source takes a PDO `dsn`. `<transactionManager>` is read and has no effect. |
+| `<typeAliases>`, `<typeAlias>`, `<package name="">` | Supported. A package registers each class of a PSR-4 namespace under its short name. |
+| `<typeHandlers>`, `<typeHandler handler="" javaType="" jdbcType="">`, `<package name="">` | Supported. A package registers each concrete `TSqlMapTypeHandler` of a PSR-4 namespace. |
+| `<environments>`, `<environment>`, `<dataSource>` | Supported. The data source takes a PDO `dsn`. `<transactionManager type="MANAGED">` leaves transactions to the application. See [transactionManager](configuration/transactionManager.md). |
 | `<databaseIdProvider>` | Supported. Each `<property>` maps a PDO driver name to a database id. |
-| `<mappers>` | `resource` and `class` are supported. `url` and `<package>` are not. |
+| `<mappers>` | `resource`, `class`, `url`, and `<package name="">` are supported. A `url` is a `file://` URL or a file path. A package registers each interface of a PSR-4 namespace. |
 | `<plugins>`, `<plugin interceptor="">` | Supported. See [Plugins](session.md#plugins). |
 | `<objectFactory>`, `<objectWrapperFactory>`, `<reflectorFactory>` | Not supported. |
 
@@ -44,6 +44,7 @@ This page maps each MyBatis 3 feature to its prado-sqlmap form.
 | `useGeneratedKeys` | `true`, `false` | `false` | Every insert statement returns the last insert ID. |
 | `useStatementNamespaces` | `true`, `false` | `false` | A `<sqlMap namespace="">` root qualifies its IDs as a `<mapper>` root does. |
 | `localCacheScope` | `SESSION`, `STATEMENT` | `SESSION` | `SESSION`: the gateway holds the results of select statements. `STATEMENT`: it holds none. |
+| `defaultStatementTimeout` | seconds | none | The time limit of a statement without a `timeout` attribute. |
 
 Automatic mapping applies to a result object. A result map whose class is `array` maps its declared results only. The `autoMapping` attribute of a `<resultMap>` overrides the setting for that map.
 
@@ -68,9 +69,24 @@ Automatic mapping applies to a result object. A result map whose class is `array
 | `databaseId` | Supported. See [Database Ids](#database-ids). |
 | `useCache`, `flushCache` | Supported for the `<cache>` of the mapper. `flushCache` on a `<select>` has no effect. |
 | `useGeneratedKeys`, `keyProperty`, `keyColumn` | Supported on insert statements. `keyColumn` names the sequence for a driver that reads the last insert ID from a sequence. |
-| `timeout`, `fetchSize`, `statementType`, `resultSetType`, `resultOrdered`, `resultSets`, `lang` | Read and stored. They have no effect. |
+| `timeout` | Supported on `pgsql`, `mysql`, and `sqlsrv`. See [Timeout](#timeout). |
+| `fetchSize`, `statementType`, `resultSetType`, `resultOrdered`, `resultSets`, `lang` | Read and stored. They have no effect. |
 
 A statement with `statementType="CALLABLE"` runs as a prepared statement. A parameter with `mode=OUT` or `mode=INOUT` receives its value after the statement executes. See [mode](mappings/parameterMap.md#mode--parameter-direction).
+
+## Timeout
+
+The `timeout` attribute of a statement is its execution time limit in seconds. The `defaultStatementTimeout` setting applies to a statement without the attribute.
+
+| Driver | Limit |
+|---|---|
+| `pgsql` | `SET statement_timeout` |
+| `mysql` on MySQL | `SET SESSION max_execution_time`. MySQL applies it to `SELECT` statements. |
+| `mysql` on MariaDB | `SET SESSION max_statement_time` |
+| `sqlsrv` | the query timeout attribute of the statement |
+| other drivers | none |
+
+The database ends a statement that exceeds the limit, and the command throws `TDbException`. SqlMap restores the default limit of the session after the statement. The limit is verified on PostgreSQL.
 
 ## Namespaces
 
@@ -137,13 +153,13 @@ Built-in type aliases: `map`, `hashmap`, `hashtable`, `list`, `arraylist`, and `
 | `insert()` return value | affected row count | generated key |
 | `databaseId` without a provider | not applied | the PDO driver name applies |
 | Second-level cache scope | a namespace | a namespace, stored in a [cache model](configuration/cacheModel.md) |
-| First-level (session) cache | per `SqlSession` | per `TSqlMapGateway`; nested selects are not cached. See [Session Cache](session.md#session-cache). |
-| Lazy loading | proxies for associations and collections | `fetchType="lazy"` on a property with a `select` statement and the type `TList` |
+| First-level (session) cache | per `SqlSession` | per `TSqlMapGateway`. See [Session Cache](session.md#session-cache). |
+| Lazy loading | proxies of the parent object | `fetchType="lazy"` on a property with a `select` statement: a `TList` collection, or on PHP 8.4 a single object. See [Lazy loading](mappings/resultMap.md#lazy-loading). |
 | Batch executor | `ExecutorType.BATCH` | `startBatch()`; one prepared statement for consecutive executions, one statement sent for each. See [Batch](session.md#batch). |
 | Plugins | `@Intercepts` signatures on four interfaces | `EXECUTE` and `PREPARE` invocations. See [Plugins](session.md#plugins). |
 | Stored-procedure output parameters | JDBC `CallableStatement` | by driver: bound variables, session variables, or the result row |
 | Multiple result sets | supported | not supported |
-| Annotations | `@Select`, `@Insert`, `@Update`, `@Delete`, `@Options`, ... | The attributes `TMapperSelect`, `TMapperInsert`, `TMapperUpdate`, and `TMapperDelete` |
+| Annotations | `@Select`, `@Insert`, `@Update`, `@Delete`, `@Options`, `@Param`, `@Results`, `@Result`, `@One`, `@Many`, `@SelectProvider`, ... | The attributes `TMapperSelect`, `TMapperInsert`, `TMapperUpdate`, `TMapperDelete`, `TMapperOptions`, `TMapperParam`, `TMapperResults`, and `TMapperResult`, and the `provider` argument. See [Mapper Interfaces](mappers.md). |
 
 ---
 

@@ -37,7 +37,7 @@ The cache does not see changes that bypass the gateway. Call `clearCache()` afte
 | `queryForPagedList()`, `selectCursor()` | No |
 | a `<statement>` or `<procedure>` | No |
 | with a parameter that does not serialize, such as a closure | No |
-| a nested `select` of a result map | No |
+| a nested `select` of a result map | Yes, except one that loads lazily |
 
 The cache holds `TSqlMapGateway::LOCAL_CACHE_SIZE` (1024) results. The oldest result leaves first.
 
@@ -95,7 +95,7 @@ The queue executes in call order.
 | Rule | Detail |
 |---|---|
 | Prepared statement | Consecutive executions of one statement with the same SQL text share one prepared PDO statement. |
-| Transaction | The queue executes in the current transaction. Without one, it executes in a transaction of its own, which rolls back when an execution fails. |
+| Transaction | The queue executes in the current transaction. Without one, it executes in a transaction of its own, which rolls back when an execution fails. With a `MANAGED` [transaction manager](configuration/transactionManager.md) it opens none. |
 | Failure | The exception of the failing execution is thrown. The rest of the queue is discarded. |
 | Generated keys | `<selectKey>` and `useGeneratedKeys` apply when the insert executes. The key is set on the `keyProperty` of the parameter object and listed in the batch result. |
 

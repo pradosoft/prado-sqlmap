@@ -704,7 +704,7 @@ class TSqlMapXmlMappingConfiguration extends TSqlMapXmlConfigBuilder
 		$this->setObjectPropFromNode(
 			$property,
 			$node,
-			['javaType', 'ofType', 'resultMap', 'autoMapping', 'notNullColumn', 'foreignColumn', 'resultSet']
+			['javaType', 'ofType', 'resultMap', 'autoMapping', 'foreignColumn', 'resultSet']
 		);
 		$property->setSelect($this->qualify($property->getSelect()));
 		$property->setIsCollection($isCollection);

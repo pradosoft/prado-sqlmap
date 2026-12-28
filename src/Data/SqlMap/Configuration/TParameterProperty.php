@@ -45,10 +45,12 @@ class TParameterProperty extends \Prado\TComponent
 	 */
 	public const JDBC_TYPES = [
 		'TINYINT' => 'PDO::PARAM_INT', 'SMALLINT' => 'PDO::PARAM_INT', 'INTEGER' => 'PDO::PARAM_INT', 'BIGINT' => 'PDO::PARAM_INT',
-		'BOOLEAN' => 'PDO::PARAM_BOOL', 'BIT' => 'PDO::PARAM_BOOL',
+		'INT' => 'PDO::PARAM_INT', 'INT16' => 'PDO::PARAM_INT', 'INT32' => 'PDO::PARAM_INT', 'INT64' => 'PDO::PARAM_INT',
+		'BOOLEAN' => 'PDO::PARAM_BOOL', 'BOOL' => 'PDO::PARAM_BOOL', 'BIT' => 'PDO::PARAM_BOOL',
 		'BINARY' => 'PDO::PARAM_LOB', 'VARBINARY' => 'PDO::PARAM_LOB', 'LONGVARBINARY' => 'PDO::PARAM_LOB', 'BLOB' => 'PDO::PARAM_LOB',
 		'CHAR' => 'PDO::PARAM_STR', 'VARCHAR' => 'PDO::PARAM_STR', 'LONGVARCHAR' => 'PDO::PARAM_STR',
 		'NCHAR' => 'PDO::PARAM_STR', 'NVARCHAR' => 'PDO::PARAM_STR', 'CLOB' => 'PDO::PARAM_STR', 'NCLOB' => 'PDO::PARAM_STR',
+		'TEXT' => 'PDO::PARAM_STR', 'STRING' => 'PDO::PARAM_STR',
 	];
 
 	/**
@@ -192,7 +194,47 @@ class TParameterProperty extends \Prado\TComponent
 	 */
 	public function setJdbcType($value)
 	{
-		$this->setDbType(self::JDBC_TYPES[strtoupper((string) $value)] ?? $value);
+		$this->setDbType($value);
+	}
+
+	/**
+	 * Returns the PDO parameter type that binds a value of this parameter.
+	 *
+	 * | {@see getDbType DbType} | Value | PDO type |
+	 * |---|---|---|
+	 * | empty | any | null: the type follows the PHP type of the value |
+	 * | a `PDO::PARAM_*` constant name | any | that constant |
+	 * | a {@see JDBC_TYPES} integer name | an integer or an integer string | `PDO::PARAM_INT` |
+	 * | a {@see JDBC_TYPES} boolean name | a boolean | `PDO::PARAM_BOOL` |
+	 * | a {@see JDBC_TYPES} character name | a scalar | `PDO::PARAM_STR` |
+	 * | a {@see JDBC_TYPES} binary name | a string or a stream | `PDO::PARAM_LOB` |
+	 * | any other | any | false: the value binds without a type |
+	 *
+	 * Names match without regard to case.
+	 * @param mixed $value the value to bind.
+	 * @return null|false|int the PDO type, null to follow the value, false to bind without a type.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getPdoType($value)
+	{
+		$dbType = (string) $this->getDbType();
+		if ($dbType === '') {
+			return null;
+		}
+		if (strncmp($dbType, 'PDO::', 5) === 0) {
+			return constant($dbType);
+		}
+		switch (self::JDBC_TYPES[strtoupper($dbType)] ?? null) {
+			case 'PDO::PARAM_INT':
+				return (is_int($value) || (is_string($value) && preg_match('/^-?\d{1,18}$/', $value))) ? \PDO::PARAM_INT : false;
+			case 'PDO::PARAM_BOOL':
+				return is_bool($value) ? \PDO::PARAM_BOOL : false;
+			case 'PDO::PARAM_STR':
+				return (is_scalar($value) && !is_bool($value)) ? \PDO::PARAM_STR : false;
+			case 'PDO::PARAM_LOB':
+				return (is_string($value) || is_resource($value)) ? \PDO::PARAM_LOB : false;
+		}
+		return false;
 	}
 
 	/**

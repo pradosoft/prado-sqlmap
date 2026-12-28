@@ -57,6 +57,7 @@ class TMapperProxy
 	private string $_interface;
 	/** @var array<string, string> gateway call for each method name. */
 	private array $_calls = [];
+	private array $_parameterNames = [];
 
 	/**
 	 * @param TSqlMapGateway $gateway gateway that executes the statements.
@@ -95,7 +96,7 @@ class TMapperProxy
 	{
 		$statementId = $this->_interface . '.' . $method;
 		$call = $this->_calls[$method] ??= $this->resolveCall($method, $statementId);
-		$parameter = $this->createParameter($arguments);
+		$parameter = $this->createParameter($arguments, $method);
 		switch ($call) {
 			case 'insert':
 				return $this->_gateway->insert($statementId, $parameter);
@@ -135,16 +136,53 @@ class TMapperProxy
 	}
 
 	/**
+	 * @param string $method method name.
+	 * @return array<string, string> the {@see TMapperParam} names of the method,
+	 * indexed by PHP parameter name. Empty when the method has no TMapperParam attribute.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected function getParameterNames(string $method): array
+	{
+		if (!isset($this->_parameterNames[$method])) {
+			$names = [];
+			if (method_exists($this->_interface, $method)) {
+				foreach ((new \ReflectionMethod($this->_interface, $method))->getParameters() as $parameter) {
+					foreach ($parameter->getAttributes(TMapperParam::class) as $attribute) {
+						$names[$parameter->getName()] = $attribute->newInstance()->getName();
+					}
+				}
+			}
+			$this->_parameterNames[$method] = $names;
+		}
+		return $this->_parameterNames[$method];
+	}
+
+	/**
+	 * Builds the parameter object of a statement.
+	 *
+	 * | Arguments | Parameter object |
+	 * |---|---|
+	 * | none | null |
+	 * | one, without a {@see TMapperParam} attribute | the argument |
+	 * | otherwise | an array indexed by the TMapperParam name or else the PHP parameter name, and by `param1`, `param2`, ... |
 	 * @param array $arguments argument values indexed by parameter name.
+	 * @param ?string $method method name.
 	 * @return mixed parameter object of the statement.
 	 */
-	protected function createParameter(array $arguments): mixed
+	protected function createParameter(array $arguments, ?string $method = null): mixed
 	{
 		$count = count($arguments);
 		if ($count === 0) {
 			return null;
 		}
-		if ($count === 1) {
+		$names = $method !== null ? $this->getParameterNames($method) : [];
+		if ($names) {
+			$named = [];
+			foreach ($arguments as $name => $value) {
+				$named[$names[$name] ?? $name] = $value;
+			}
+			$arguments = $named;
+		} elseif ($count === 1) {
 			return reset($arguments);
 		}
 		$parameter = $arguments;

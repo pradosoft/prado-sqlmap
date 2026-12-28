@@ -22,6 +22,7 @@ use Prado\Prado;
 class TSqlMapTypeHandlerRegistry
 {
 	private $_typeHandlers = [];
+	private $_dbTypeHandlers = [];
 	private $_typeAliases = [];
 	private $_classKinds = [];
 
@@ -50,11 +51,26 @@ class TSqlMapTypeHandlerRegistry
 	}
 
 	/**
-	 * @param ?string $class type handler class name
+	 * Finds the type handler of a type.
+	 *
+	 * | Registered handlers of the type | `$dbType` | Result |
+	 * |---|---|---|
+	 * | one with that `dbType`, in any letter case | given | that handler |
+	 * | none with that `dbType` | given | the handler registered last for the type |
+	 * | any | null | the handler registered last for the type |
+	 * @param ?string $class type of the handler, a type alias, or the handler class name
+	 * @param ?string $dbType database type of the result or parameter. It selects among the handlers of one type.
 	 * @return null|TSqlMapTypeHandler type handler, null when $class is null or unregistered
 	 */
-	public function getTypeHandler($class)
+	public function getTypeHandler($class, $dbType = null)
 	{
+		if ($class !== null && $dbType !== null && $dbType !== '' && $this->_dbTypeHandlers) {
+			$key = strtolower((string) $dbType);
+			$handler = $this->_dbTypeHandlers[$class][$key] ?? $this->_dbTypeHandlers[$this->resolveTypeAlias($class)][$key] ?? null;
+			if ($handler !== null) {
+				return $handler;
+			}
+		}
 		if ($class !== null && isset($this->_typeHandlers[$class])) {
 			return $this->_typeHandlers[$class];
 		}
@@ -70,6 +86,10 @@ class TSqlMapTypeHandlerRegistry
 	public function registerTypeHandler(TSqlMapTypeHandler $handler)
 	{
 		$this->_typeHandlers[$handler->getType()] = $handler;
+		$dbType = (string) $handler->getDbType();
+		if ($dbType !== '' && $dbType !== 'NULL') {
+			$this->_dbTypeHandlers[$handler->getType()][strtolower($dbType)] = $handler;
+		}
 	}
 
 	/**

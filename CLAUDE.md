@@ -96,11 +96,12 @@ src/Data/SqlMap/
 │   ├── TSqlMapTypeHandler.php / TSqlMapTypeHandlerRegistry.php
 │   ├── TSqlMapFifoCache.php / TSqlMapLruCache.php / TSqlMapApplicationCache.php
 │   ├── TSqlMapCache.php / TSqlMapPagedList.php
-│   ├── TPropertyAccess.php / TObjectProxy.php / TLazyLoadList.php
+│   ├── TPropertyAccess.php / TObjectProxy.php / TLazyLoadList.php / TLazyLoadObject.php
 │   └── T*Exception.php     — domain-specific exceptions
 ├── Mapper/                 — MyBatis mapper interfaces (2.0)
 │   ├── TMapperProxy.php                — executes the statement of an interface method; generates the implementing class
-│   └── TMapperStatement.php / TMapperSelect/Insert/Update/Delete.php  — statement attributes
+│   ├── TMapperStatement.php / TMapperSelect/Insert/Update/Delete.php  — statement attributes
+│   └── TMapperOptions.php / TMapperParam.php / TMapperResults.php / TMapperResult.php
 ├── Plugin/                 — interceptors (2.0)
 │   └── ISqlMapInterceptor.php / TSqlMapInvocation.php
 ├── Scripting/              — MyBatis and iBATIS dynamic SQL (2.0)
@@ -115,6 +116,7 @@ src/Data/SqlMap/
     ├── TPreparedStatement.php / TPreparedCommand.php
     ├── TOutputParameters.php           — OUT/INOUT parameter read-back by driver
     ├── TSqlMapBatchResult.php          — results of a batch flush
+    ├── TStatementTimeout.php           — per-driver statement time limit
     ├── TPreparedStatementFactory.php
     ├── TSimpleDynamicSql.php / TStaticSql.php / TDynamicSql.php
     ├── TSqlMapObjectCollectionTree.php — groupBy result tree builder

@@ -326,6 +326,9 @@ class TSqlMapGateway extends \Prado\TComponent
 	{
 		$connection = $this->getDbConnection();
 		$connection->setActive(true);
+		if ($this->getSqlMapManager()->getIsTransactionManaged()) {
+			return $connection->getCurrentTransaction();
+		}
 		return $connection->beginTransaction();
 	}
 
@@ -340,6 +343,9 @@ class TSqlMapGateway extends \Prado\TComponent
 			$this->flushStatements();
 		}
 		$this->clearCache();
+		if ($this->getSqlMapManager()->getIsTransactionManaged()) {
+			return false;
+		}
 		$transaction = $this->getDbConnection()->getCurrentTransaction();
 		if ($transaction !== null && $transaction->getActive()) {
 			$transaction->commit();
@@ -359,6 +365,9 @@ class TSqlMapGateway extends \Prado\TComponent
 			$this->_batch = [];
 		}
 		$this->clearCache();
+		if ($this->getSqlMapManager()->getIsTransactionManaged()) {
+			return false;
+		}
 		$transaction = $this->getDbConnection()->getCurrentTransaction();
 		if ($transaction !== null && $transaction->getActive()) {
 			$transaction->rollback();
@@ -545,6 +554,31 @@ class TSqlMapGateway extends \Prado\TComponent
 	}
 
 	/**
+	 * Runs the nested select statement of a result map through the session cache.
+	 * @param string $method `queryForObject` or `queryForList`.
+	 * @param \Prado\Data\SqlMap\Statements\IMappedStatement $statement nested select statement.
+	 * @param mixed $parameter parameter of the nested select.
+	 * @param callable $execute the query. It takes no arguments.
+	 * @return mixed the query result.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function queryNested($method, $statement, $parameter, callable $execute)
+	{
+		$key = $this->getLocalCacheKey('nested:' . $method, $statement, $parameter, []);
+		if ($key !== null && array_key_exists($key, $this->_localCache)) {
+			return $this->_localCache[$key];
+		}
+		$result = $execute();
+		if ($key !== null) {
+			if (count($this->_localCache) >= self::LOCAL_CACHE_SIZE) {
+				array_shift($this->_localCache);
+			}
+			$this->_localCache[$key] = $result;
+		}
+		return $result;
+	}
+
+	/**
 	 * Clears the session cache.
 	 *
 	 * The session cache holds the results of the select statements that this
@@ -557,7 +591,8 @@ class TSqlMapGateway extends \Prado\TComponent
 	 *
 	 * The `localCacheScope` setting `STATEMENT` turns the session cache off.
 	 * Queries with a row delegate, a `$result` argument, a paged list, or a
-	 * cursor are not cached. The cache holds {@see LOCAL_CACHE_SIZE} results.
+	 * cursor are not cached. The nested `select` statements of a result map are
+	 * cached, except those that load lazily. The cache holds {@see LOCAL_CACHE_SIZE} results.
 	 * @since 2.0.0 (prado-sqlmap)
 	 */
 	public function clearCache()
@@ -609,7 +644,8 @@ class TSqlMapGateway extends \Prado\TComponent
 		$connection = $this->getDbConnection();
 		$connection->setActive(true);
 		$current = $connection->getCurrentTransaction();
-		$transaction = ($current === null || !$current->getActive()) ? $connection->beginTransaction() : null;
+		$managed = $this->getSqlMapManager()->getIsTransactionManaged();
+		$transaction = (!$managed && ($current === null || !$current->getActive())) ? $connection->beginTransaction() : null;
 		$results = [];
 		$result = null;
 		$previous = null;

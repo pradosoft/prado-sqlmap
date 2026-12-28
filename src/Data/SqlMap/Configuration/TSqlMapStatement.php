@@ -424,7 +424,7 @@ class TSqlMapStatement extends \Prado\TComponent
 	}
 
 	/**
-	 * @return ?string the `timeout` attribute. It is stored for MyBatis mapper files and has no effect.
+	 * @return ?string the `timeout` attribute: the execution time limit in seconds.
 	 * @since 2.0.0 (prado-sqlmap)
 	 */
 	public function getTimeout()
@@ -433,7 +433,8 @@ class TSqlMapStatement extends \Prado\TComponent
 	}
 
 	/**
-	 * @param string $value the `timeout` attribute. It is stored for MyBatis mapper files and has no effect.
+	 * @param string $value the `timeout` attribute: the execution time limit in seconds.
+	 * See {@see \Prado\Data\SqlMap\Statements\TStatementTimeout}.
 	 * @since 2.0.0 (prado-sqlmap)
 	 */
 	public function setTimeout($value)

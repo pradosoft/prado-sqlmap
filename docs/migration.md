@@ -74,6 +74,9 @@ With `EnableCache="true"`, `TSqlMapConfig` stores the parsed `TSqlMapManager` in
 | Result map `extends` | A parent result replaced the result of the same property in the extending map. | The result of the extending map applies. Parent results come first. | Review maps that redefine a parent property. |
 | Parameter `nullValue` | Matched a string value only. | Also matches an integer or float value by its string form. | |
 | Null parameter with a `type` | Bound the zero value of the type (`''`, `0`, `false`). | Binds NULL. | |
+| Parameter `dbType` names | `dbType="INTEGER"` bound the value without a PDO type. | Integer names bind `PDO::PARAM_INT` for an integer value, boolean names `PDO::PARAM_BOOL` for a boolean, character names `PDO::PARAM_STR`, and binary names `PDO::PARAM_LOB`. Other names and other values bind without a type. | |
+| `flushInterval` on `LRU` and `FIFO` | Ignored. | Entries expire. | |
+| `lazyLoad="true"` on a single-object `select` property | Loaded with its parent. | On PHP 8.4 and later the property holds a lazy object. | Set `lazyLoad="false"` for the 1.x behavior. |
 | `<isEmpty>` | Not evaluated. | Null, `''`, `0`, and an empty array or `Countable` are empty. | |
 | `<typeAlias>` in a mapping file | Ignored. | Registered globally. An alias whose type contains a comma, an iBATIS.NET assembly-qualified name, is skipped. | |
 | `<procedure>` and parameter `mode` | Not loaded. `mode` had no effect. | Loads as a `<statement>`. `OUT` and `INOUT` parameters are written to the parameter object. | |

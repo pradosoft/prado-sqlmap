@@ -110,32 +110,34 @@ class TMyBatisParameterTest extends PHPUnit\Framework\TestCase
 	public static function jdbcTypeProvider(): array
 	{
 		return [
-			['INTEGER', 'PDO::PARAM_INT'],
-			['bigint', 'PDO::PARAM_INT'],
-			['BOOLEAN', 'PDO::PARAM_BOOL'],
-			['BLOB', 'PDO::PARAM_LOB'],
-			['VARCHAR', 'PDO::PARAM_STR'],
-			['NUMERIC', 'NUMERIC'],
-			['TIMESTAMP', 'TIMESTAMP'],
+			['INTEGER', 5, \PDO::PARAM_INT],
+			['bigint', '12', \PDO::PARAM_INT],
+			['Int32', 'abc', false],
+			['INTEGER', 1.5, false],
+			['BOOLEAN', true, \PDO::PARAM_BOOL],
+			['BOOLEAN', 1, false],
+			['BLOB', 'bytes', \PDO::PARAM_LOB],
+			['VARCHAR', 'text', \PDO::PARAM_STR],
+			['VarChar', 7, \PDO::PARAM_STR],
+			['NUMERIC', 1.5, false],
+			['TIMESTAMP', 'now', false],
+			['PDO::PARAM_INT', 'abc', \PDO::PARAM_INT],
+			['', 5, null],
 		];
 	}
 
 	/**
 	 * @dataProvider jdbcTypeProvider
 	 */
-	public function testJdbcTypeNames(string $jdbcType, string $dbType)
+	public function testDbTypeAndJdbcTypeNamesSelectThePdoType(string $name, mixed $value, mixed $pdoType)
 	{
 		$property = new TParameterProperty();
-		$property->setJdbcType($jdbcType);
-		$this->assertSame($dbType, $property->getDbType());
-		$this->assertSame($dbType, $property->getJdbcType());
-	}
-
-	public function testDbTypeIsNotTranslated()
-	{
+		$property->setJdbcType($name);
+		$this->assertSame($name, (string) $property->getDbType());
+		$this->assertSame($pdoType, $property->getPdoType($value));
 		$property = new TParameterProperty();
-		$property->setDbType('Integer');
-		$this->assertSame('Integer', $property->getDbType());
+		$property->setDbType($name);
+		$this->assertSame($pdoType, $property->getPdoType($value));
 	}
 
 	public function testNumericScaleRoundsFloats()

@@ -192,7 +192,7 @@ class TParameterMap extends \Prado\TComponent
 	protected function createTypeHandler($property, $registry)
 	{
 		$type = $property->getTypeHandler() ? $property->getTypeHandler() : $property->getType();
-		$handler = $registry->getTypeHandler($type);
+		$handler = $registry->getTypeHandler($type, $property->getDbType());
 		if ($handler === null && $property->getTypeHandler()) {
 			$handler = Prado::createComponent($type);
 		}

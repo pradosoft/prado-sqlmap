@@ -33,6 +33,11 @@ abstract class TSqlMapCache implements ICache
 	protected $_cacheModel;
 
 	/**
+	 * @var array expiry timestamps indexed by key.
+	 */
+	protected $_expires = [];
+
+	/**
 	 * @return bool whether this cache is always available (in-memory, no external dependencies).
 	 * @since 4.4.0
 	 */
@@ -87,6 +92,36 @@ abstract class TSqlMapCache implements ICache
 	}
 
 	/**
+	 * Records when a cached value expires.
+	 * @param string $key the key of the cached value.
+	 * @param int $expire the number of seconds in which the value expires. 0 means never.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected function setExpire($key, $expire)
+	{
+		if ($expire > 0) {
+			$this->_expires[$key] = time() + (int) $expire;
+		} else {
+			unset($this->_expires[$key]);
+		}
+	}
+
+	/**
+	 * Removes a cached value that has expired.
+	 * @param string $key the key of the cached value.
+	 * @return bool whether the value expired.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected function removeExpired($key)
+	{
+		if (isset($this->_expires[$key]) && $this->_expires[$key] <= time()) {
+			$this->delete($key);
+			return true;
+		}
+		return false;
+	}
+
+	/**
 	 * Deletes a value with the specified key from cache
 	 * @param string $key the key of the value to be deleted
 	 * @return bool if no error happens during deletion
@@ -95,6 +130,7 @@ abstract class TSqlMapCache implements ICache
 	{
 		$this->_cache->remove($key);
 		$this->_keyList->remove($key);
+		unset($this->_expires[$key]);
 		return true;
 	}
 
@@ -105,5 +141,6 @@ abstract class TSqlMapCache implements ICache
 	{
 		$this->_keyList->clear();
 		$this->_cache->clear();
+		$this->_expires = [];
 	}
 }

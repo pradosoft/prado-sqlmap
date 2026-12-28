@@ -37,10 +37,36 @@ Each `<sqlMap>` instructs [`TSqlMapXmlConfiguration`](../../src/Data/SqlMap/Conf
 
 | Attribute  | Required | Description |
 |------------|----------|-------------|
-| `resource` | One of `resource` or `class` | Path to the mapping XML file. Resolved relative to the config file's directory, then relative to the current working directory. `${token}` substitutions from [`properties`](properties.md) are applied before path resolution. |
-| `class`    | One of `resource` or `class` | Name of a [mapper interface](../mappers.md). Its statement attributes are registered. |
+| `resource` | One of `resource`, `class`, or `url` | Path to the mapping XML file. Resolved relative to the config file's directory, then relative to the current working directory. `${token}` substitutions from [`properties`](properties.md) are applied before path resolution. |
+| `class`    | One of `resource`, `class`, or `url` | Name of a [mapper interface](../mappers.md). Its statement attributes are registered. |
+| `url`      | One of `resource`, `class`, or `url` | A `file://` URL or a file path of a mapping XML file. A relative path resolves as `resource` does. `${token}` substitutions apply. |
 
-`resource` is a filesystem path. There is no `url` variant and no PRADO namespace form.
+`resource` is a filesystem path. There is no PRADO namespace form. When an element has several of these attributes, `resource` applies first, then `class`, then `url`.
+
+| `url` | Result |
+|---|---|
+| `file:///var/app/maps/Account.xml` | Loads `/var/app/maps/Account.xml`. |
+| `maps/Account.xml` | Loads the file, as `resource` does. |
+| any other scheme, such as `https://` | `TSqlMapConfigurationException`. |
+
+A `<mapper>` child of `<mappers>` takes the same three attributes.
+
+### package
+
+A `<package name="">` child of `<mappers>` registers every interface of a namespace and of its sub-namespaces as a [mapper interface](../mappers.md).
+
+```xml
+<mappers>
+    <mapper url="file:///var/app/maps/Account.xml" />
+    <package name="App\Mapper" />
+</mappers>
+```
+
+| Rule | Detail |
+|---|---|
+| Namespace | It resolves through the PSR-4 prefixes of the Composer class loaders. A dot may replace the backslash: `App.Mapper`. |
+| Unresolved namespace | `TSqlMapConfigurationException`. |
+| Class or enum of the namespace | Not registered. |
 
 ---
 

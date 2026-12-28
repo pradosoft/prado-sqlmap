@@ -10,6 +10,7 @@
 
 namespace Prado\Data\SqlMap\DataMapper;
 
+use Prado\Collections\TList;
 use Prado\Data\SqlMap\Statements\TMappedStatement;
 
 /**
@@ -27,6 +28,7 @@ class TLazyLoadList
 	private $_loaded = false;
 	private $_innerList;
 	private $_connection;
+	private $_useList = false;
 
 	/**
 	 * Create a new proxy list that will execute the mapped statement when any
@@ -60,7 +62,9 @@ class TLazyLoadList
 		$registry = $mappedStatement->getManager()->getTypeHandlers();
 		$list = $statement->createInstanceOfListClass($registry);
 		if (!is_object($list)) {
-			throw new TSqlMapExecutionException('sqlmap_invalid_lazyload_list', $statement->getID());
+			// A statement without a listClass loads into a TList.
+			$list = new TList();
+			$handler->_useList = true;
 		}
 		return new TObjectProxy($handler, $list);
 	}
@@ -81,7 +85,7 @@ class TLazyLoadList
 	protected function fetchListData()
 	{
 		if (!$this->_loaded) {
-			$this->_innerList = $this->_statement->executeQueryForList($this->_connection, $this->_param);
+			$this->_innerList = $this->_statement->executeQueryForList($this->_connection, $this->_param, $this->_useList ? new TList() : null);
 			$this->_loaded = true;
 			//replace the target property with real list
 			TPropertyAccess::set($this->_target, $this->_propertyName, $this->_innerList);

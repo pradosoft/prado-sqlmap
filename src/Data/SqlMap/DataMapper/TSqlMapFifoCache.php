@@ -28,12 +28,15 @@ class TSqlMapFifoCache extends TSqlMapCache
 	 */
 	public function get($key)
 	{
+		if ($this->removeExpired($key)) {
+			return null;
+		}
 		return $this->_cache->itemAt($key);
 	}
 
 	/**
 	 * Stores a value identified by a key into cache.
-	 * The expire and dependency parameters are ignored.
+	 * The value expires after `$expire` seconds. The dependency parameter is ignored.
 	 * @param string $key the key identifying the value to be cached
 	 * @param mixed $value the value to be cached
 	 * @param int $expire the number of seconds in which the cached value will expire. 0 means never expire.
@@ -43,9 +46,11 @@ class TSqlMapFifoCache extends TSqlMapCache
 	{
 		$this->_cache->add($key, $value);
 		$this->_keyList->add($key);
+		$this->setExpire($key, $expire);
 		if ($this->_keyList->getCount() > $this->_cacheSize) {
 			$oldestKey = $this->_keyList->removeAt(0);
 			$this->_cache->remove($oldestKey);
+			unset($this->_expires[$oldestKey]);
 		}
 		return true;
 	}

@@ -28,12 +28,12 @@ SqlMap is a data-mapper layer that maps SQL statements defined in XML files to P
 | `property` | `properties`, `cacheModel` | Declares a single key/value property or cache property | [properties](configuration/properties.md) |
 | `typeAlias` | `sqlMapConfig`, `sqlMap` | Defines a short name for a fully-qualified class name | [typeAlias](configuration/typeAlias.md) |
 | `typeHandler` | `sqlMapConfig`, `typeHandlers` | Registers a custom `TSqlMapTypeHandler` for a PHP type | [typeHandler](configuration/typeHandler.md) |
-| `transactionManager` | `sqlMapConfig` | Wraps `dataSource`. Accepted for iBATIS compatibility and otherwise ignored. | [transactionManager](configuration/transactionManager.md) |
+| `transactionManager` | `sqlMapConfig` | Wraps `dataSource`. Its `type` selects who manages transactions: the gateway or the application. | [transactionManager](configuration/transactionManager.md) |
 | `dataSource` | `transactionManager`, `environment` | Supplies DSN, username, password, and driver attributes for a manager created without a connection | [transactionManager](configuration/transactionManager.md) |
 | `sqlMaps` | `sqlMapConfig` | Container for one or more `sqlMap` resource includes | [sqlMap](configuration/sqlMap.md) |
-| `sqlMap` | `sqlMaps` | References a single XML mapping file via `resource` attribute | [sqlMap](configuration/sqlMap.md) |
+| `sqlMap` | `sqlMaps` | References a single XML mapping file via the `resource` or `url` attribute | [sqlMap](configuration/sqlMap.md) |
 | `cacheModel` | `sqlMap`, `sqlMapConfig` | Declares a named cache model (implementation, cache properties, flush rules) | [cacheModel](configuration/cacheModel.md) |
-| `flushInterval` | `cacheModel` | Sets the expiry time of cached entries. The `Basic` implementation applies it. | [cacheModel](configuration/cacheModel.md) |
+| `flushInterval` | `cacheModel` | Sets the expiry time of cached entries of `Basic`, `LRU`, and `FIFO` caches. | [cacheModel](configuration/cacheModel.md) |
 | `flushOnExecute` | `cacheModel` | Flushes the cache when a named statement executes | [cacheModel](configuration/cacheModel.md) |
 | `sqlMap` | *(root, mapping file)* | Root element of a mapping file; holds all statement and map definitions | [sqlMap](configuration/sqlMap.md) |
 | `alias` / `typeAlias` | `sqlMap` | Short-name alias, global to the manager | [typeAlias](configuration/typeAlias.md) |

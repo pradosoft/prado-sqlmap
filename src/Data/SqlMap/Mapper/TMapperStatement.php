@@ -50,6 +50,7 @@ abstract class TMapperStatement
 	private string $_sql;
 	/** @var array<string, string> statement element attributes indexed by name. */
 	private array $_options = [];
+	private ?array $_provider = null;
 
 	/**
 	 * @param string|string[] $sql SQL text. A list of strings is joined with spaces.
@@ -62,9 +63,12 @@ abstract class TMapperStatement
 	 * @param ?string $keyProperty property of the parameter object that receives the generated key.
 	 * @param ?string $keyColumn key column or sequence name.
 	 * @param ?string $databaseId database id the statement is defined for.
+	 * @param ?array $provider class name and method name of a method that returns the SQL text
+	 * when the statement executes, in place of `$sql`. See {@see \Prado\Data\SqlMap\Scripting\TProviderSqlNode}.
+	 * @param ?int $timeout execution time limit in seconds.
 	 */
 	public function __construct(
-		array|string $sql,
+		array|string $sql = '',
 		?string $resultMap = null,
 		?string $resultType = null,
 		?string $parameterType = null,
@@ -73,8 +77,11 @@ abstract class TMapperStatement
 		?bool $useGeneratedKeys = null,
 		?string $keyProperty = null,
 		?string $keyColumn = null,
-		?string $databaseId = null
+		?string $databaseId = null,
+		?array $provider = null,
+		?int $timeout = null
 	) {
+		$this->_provider = $provider;
 		$this->_sql = is_array($sql) ? implode(' ', $sql) : $sql;
 		$options = [
 			'resultMap' => $resultMap,
@@ -86,10 +93,11 @@ abstract class TMapperStatement
 			'keyProperty' => $keyProperty,
 			'keyColumn' => $keyColumn,
 			'databaseId' => $databaseId,
+			'timeout' => $timeout,
 		];
 		foreach ($options as $name => $value) {
 			if ($value !== null) {
-				$this->_options[$name] = is_bool($value) ? ($value ? 'true' : 'false') : $value;
+				$this->_options[$name] = is_bool($value) ? ($value ? 'true' : 'false') : (string) $value;
 			}
 		}
 	}
@@ -113,16 +121,24 @@ abstract class TMapperStatement
 	/**
 	 * Renders the statement element for this attribute.
 	 * @param string $id statement ID, the method name.
+	 * @param array<string, string> $defaults statement attributes that apply where this attribute sets none.
+	 * @param string[] $omit names of the statement attributes to leave out.
 	 * @return string XML of the statement element.
 	 */
-	public function toXml(string $id): string
+	public function toXml(string $id, array $defaults = [], array $omit = []): string
 	{
 		$xml = '<' . static::ELEMENT . ' id="' . htmlspecialchars($id, ENT_XML1 | ENT_QUOTES) . '"';
-		foreach ($this->_options as $name => $value) {
+		foreach ($this->_options + $defaults as $name => $value) {
+			if (in_array($name, $omit, true)) {
+				continue;
+			}
 			$xml .= ' ' . $name . '="' . htmlspecialchars($value, ENT_XML1 | ENT_QUOTES) . '"';
 		}
 		$sql = trim($this->_sql);
-		if (preg_match('/^<script>(.*)<\/script>$/s', $sql, $matches)) {
+		if ($this->_provider !== null) {
+			$body = '<provider type="' . htmlspecialchars((string) ($this->_provider[0] ?? ''), ENT_XML1 | ENT_QUOTES)
+				. '" method="' . htmlspecialchars((string) ($this->_provider[1] ?? ''), ENT_XML1 | ENT_QUOTES) . '"/>';
+		} elseif (preg_match('/^<script>(.*)<\/script>$/s', $sql, $matches)) {
 			$body = $matches[1];
 		} else {
 			$body = '<![CDATA[' . str_replace(']]>', ']]]]><![CDATA[>', $sql) . ']]>';

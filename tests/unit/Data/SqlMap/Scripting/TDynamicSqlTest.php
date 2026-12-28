@@ -232,7 +232,7 @@ class TDynamicSqlTest extends PHPUnit\Framework\TestCase
 		$property = $statement->parameterMap()->getProperty(0);
 		$this->assertSame('id', $property->getProperty());
 		$this->assertSame('int', $property->getType());
-		$this->assertSame('PDO::PARAM_INT', $property->getDbType());
+		$this->assertSame('INTEGER', $property->getDbType());
 	}
 
 	public function testIbatisDynamicElements()

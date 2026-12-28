@@ -31,6 +31,25 @@ In a mapping file (`sqlMap` root element). The `alias` wrapper is optional:
 | `alias`   | no       | Short name used in mapping attributes. Case-insensitive when resolved. Defaults to the class name without its namespace. |
 | `type`    | yes      | Fully-qualified PHP class name (FQN) that the alias resolves to. |
 
+## package
+
+A `<package name="">` child of `<typeAliases>` registers each class and enum of a namespace and of its sub-namespaces. The alias is the short class name.
+
+```xml
+<sqlMapConfig>
+    <typeAliases>
+        <package name="App\Model" />
+    </typeAliases>
+</sqlMapConfig>
+```
+
+| Rule | Detail |
+|---|---|
+| Alias | `App\Model\Account` registers as `Account`. `App\Model\Billing\Invoice` registers as `Invoice`. |
+| Namespace | It resolves through the PSR-4 prefixes of the Composer class loaders. A dot may replace the backslash: `App.Model`. |
+| Unresolved namespace | `TSqlMapConfigurationException`. |
+| Interface or trait | Not registered. |
+
 ## Built-in Aliases
 
 Every manager defines the following aliases. A user-defined alias of the same name takes precedence.

@@ -2,7 +2,7 @@
 
 # transactionManager / dataSource
 
-The `<dataSource>` element configures the PDO database connection of a [`TSqlMapManager`](../../src/Data/SqlMap/TSqlMapManager.php) that is created without a connection, as in CLI scripts, standalone tools, and unit tests. The `<transactionManager>` element is an optional wrapper of `<dataSource>`.
+The `<dataSource>` element configures the PDO database connection of a [`TSqlMapManager`](../../src/Data/SqlMap/TSqlMapManager.php) that is created without a connection, as in CLI scripts, standalone tools, and unit tests. The `<transactionManager>` element is an optional wrapper of `<dataSource>`. Its `type` attribute selects who manages transactions.
 
 ## Syntax
 
@@ -41,9 +41,32 @@ For SQLite, omit `host`, `port`, `username`, `password`, and `charset`; set `dat
 
 | Attribute | Required | Description |
 |-----------|----------|-------------|
-| `type`    | no       | Accepted and ignored. |
+| `type`    | no       | Who manages transactions. Names match in any letter case. See the table below. |
 
-The element itself has no effect. A `<dataSource>` is read wherever it appears in the config file.
+| `type` | Transactions |
+|---|---|
+| `MANAGED` or `EXTERNAL` | The application manages them. |
+| any other name, such as `JDBC` or `PDO` | The gateway manages them. |
+| no `<transactionManager>` element, or no `type` | The gateway manages them. |
+
+With `MANAGED` or `EXTERNAL`, [`TSqlMapGateway`](../../src/Data/SqlMap/TSqlMapGateway.php) leaves the transaction of the connection to the application:
+
+| Gateway method | Effect with `MANAGED` or `EXTERNAL` |
+|---|---|
+| `beginTransaction()` | Begins no connection transaction. |
+| `commit()` | Flushes a batch and clears the session cache. Commits no connection transaction. |
+| `rollback()` | Clears the session cache. Rolls back no connection transaction. |
+| A batch flush | Opens no transaction of its own. |
+
+```xml
+<transactionManager type="MANAGED">
+    <dataSource driver="sqlite" database="/var/data/myapp.db" />
+</transactionManager>
+```
+
+`TSqlMapManager::getTransactionManagerType()` returns the type in upper case. `TSqlMapManager::setTransactionManagerType()` sets it. The default is `JDBC`.
+
+The element does not create the connection. The `<dataSource>` does. A `<dataSource>` is read wherever it appears in the config file.
 
 ### `<dataSource>`
 

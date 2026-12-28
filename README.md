@@ -119,13 +119,14 @@ The root element is `<sqlMapConfig>`. The iBATIS form has three child sections, 
 |---|---|---|
 | `class` | Yes | Fully-qualified PHP class name that extends `TSqlMapTypeHandler` |
 | `type` | No | PHP type or class name this handler applies to (e.g. `bool`, `float`). The default is the handler class name. |
-| `dbType` | No | Database column type, stored on the handler. It does not select the handler. |
+| `dbType` | No | Database column type. Several handlers may register for one `type` with different `dbType` values. A result or parameter with that `type` and the same `dbType` uses this handler. A `dbType` alone selects no handler. |
 
 #### `<sqlMap>` attributes
 
 | Attribute | Description |
 |---|---|
 | `resource` | Path to a map file, relative to the config file directory |
+| `url` | A `file://` URL or a file path of a map file. Any other URL scheme is a configuration error. |
 
 ---
 
@@ -187,7 +188,7 @@ Declares a named cache that `<select>` statements can reference.
 
 | Element | Attributes | Description |
 |---|---|---|
-| `<flushInterval>` | `hours`, `minutes`, `seconds` | Sets the time after which a cached entry expires. All three attributes are optional and additive. The `Basic` implementation applies it. `LRU` and `FIFO` ignore it. |
+| `<flushInterval>` | `hours`, `minutes`, `seconds` | Sets the time after which a cached entry expires. All three attributes are optional and additive. `Basic` passes it to the application cache. `LRU` and `FIFO` remove an entry older than the interval when it is read. |
 | `<flushOnExecute>` | `statement` | Flush this cache whenever the named statement executes (insert/update/delete). Multiple elements are allowed. |
 | `<property>` | `name`, `value` | Sets a property of the cache. `size` sets `CacheSize`, the maximum entry count of `LRU` and `FIFO`. A name the cache lacks is ignored. |
 
@@ -236,15 +237,15 @@ Maps result-set columns to PHP object properties or array keys.
 |---|---|
 | `property` | PHP object property or array key to set. Supports dotted paths: `favouriteItem.id` sets `$obj->getFavouriteItem()->setId(...)`. |
 | `column` | Result-set column name to read. Required unless `resultMapping` is used. |
-| `columnIndex` | Column index. Result rows are keyed by column name, so the index selects no value. Use `column`. |
+| `columnIndex` | Zero-based position of the column in the row. It applies when the result has no `column`, or the row has no column of that name. |
 | `type` | PHP type to coerce the value to: `string`, `int`, `float`, `bool`, an enum class, a `DateTimeInterface` class such as `DateTime`, or a class alias. |
-| `dbType` | Database type. Accepted and stored, with no effect. |
+| `dbType` | Database type. It selects among several type handlers registered for the `type`. |
 | `nullValue` | Value to substitute when the column is `NULL`. The substituted value is set on the property. |
 | `typeHandler` | Class name of a type handler, or the `type` of a registered type handler, to use for this column. |
 | `select` | ID of a statement to execute for this property using the column value as the parameter (N+1 / association select). |
 | `column` (multi) | For N+1 selects with multiple key columns: `"Key1=Column1,Key2=Column2"`. The sub-select receives an array that holds each column value under its key. |
 | `resultMapping` | ID of another `<resultMap>` to use for mapping a nested object from the **same joined row** (no extra query). |
-| `lazyLoad` | `true` to defer the sub-select (`select` attribute) until the property is first accessed. Requires a property that holds a `TList` and a `listClass` on the sub-select. Default `false`. |
+| `lazyLoad` | `true` to defer the sub-select (`select` attribute) until the property is first accessed. Applies to a property that holds a `TList`, and on PHP 8.4 and later to a property that holds one object. Default `false`. |
 
 #### `<discriminator>` attributes
 
@@ -291,7 +292,7 @@ Maps named positions in a `?`-placeholder statement to object properties.
 |---|---|
 | `property` | Property name on the parameter object. Supports dotted paths: `account.id`. |
 | `column` | Column name. Accepted and stored, with no effect. |
-| `dbType` | PDO parameter type constant to bind with (e.g. `PDO::PARAM_INT`, `PDO::PARAM_STR`). Any other value binds with the PDO default type. Without `dbType` the PDO type follows the PHP type of the value. |
+| `dbType` | A `PDO::PARAM_*` constant name or a database type name such as `INTEGER`, `BOOLEAN`, `VARCHAR`, or `BLOB`, in any letter case. It sets the PDO type of the binding. Without `dbType` the PDO type follows the PHP type of the value. `jdbcType` is the same attribute. See [dbType](docs/mappings/parameterMap.md#dbtype--pdo-type-of-the-binding). |
 | `type` | PHP type to coerce the property value to before binding |
 | `nullValue` | If the property equals this value, bind `NULL` to the parameter instead. An int or float value matches by its string form. |
 | `typeHandler` | Class name of a type handler, or the `type` of a registered type handler, to convert the value |
@@ -424,7 +425,7 @@ WHERE email = #emailAddress, dbType=PDO::PARAM_STR, nullValue=no_email@provided.
 
 | Modifier | Description |
 |---|---|
-| `dbType=X` | PDO parameter type constant for binding, such as `PDO::PARAM_STR` |
+| `dbType=X` | `PDO::PARAM_*` constant name or database type name for binding, such as `PDO::PARAM_STR` or `VARCHAR` |
 | `type=X` | PHP type to coerce the value to before binding |
 | `nullValue=X` | Bind `NULL` when the property equals this value |
 | `typeHandler=X` | Class name of a type handler, or the `type` of a registered type handler, to convert the value |
@@ -595,7 +596,15 @@ When the association requires multiple key columns, list them as `"ParameterKey=
 
 The sub-select receives an array with keys `Order_ID` and `LineItem_ID`. Their values come from the columns `order_id` and `fav_item_id`.
 
-Set `lazyLoad="true"` to defer the sub-select until the property is first accessed. Lazy loading requires a property that holds a `TList` and a `listClass` on the sub-select. The property then holds a `TObjectProxy` that loads the list on first use.
+Set `lazyLoad="true"` to defer the sub-select until the property is first accessed.
+
+| Property | Result |
+|---|---|
+| Holds a `TList` | The property holds a `TObjectProxy` that loads the list on first use. The list is an instance of the `listClass` of the sub-select, or a `TList` without one. |
+| Holds one object, PHP 8.4 and later | The property holds a lazy object of the class of the association. The sub-select runs on first property access. |
+| Holds an array, or one object on PHP before 8.4 | The sub-select runs with the parent. |
+
+See [Lazy loading](docs/mappings/resultMap.md#lazy-loading).
 
 ---
 

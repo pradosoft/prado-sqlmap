@@ -43,6 +43,7 @@ class TResultProperty extends \Prado\TComponent
 	private $_propertyName;
 	private $_columnName;
 	private $_columnIndex = -1;
+	private $_notNullColumn;
 	private $_nestedResultMapName;
 	private $_nestedResultMap;
 	private $_valueType;
@@ -387,6 +388,47 @@ class TResultProperty extends \Prado\TComponent
 	}
 
 	/**
+	 * @return ?string the columns of the MyBatis `notNullColumn` attribute, comma separated.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getNotNullColumn()
+	{
+		return $this->_notNullColumn;
+	}
+
+	/**
+	 * @param string $value columns, comma separated. The nested result map of
+	 * this property creates an object only for a row in which one of these
+	 * columns is not null. The {@see getColumnPrefix ColumnPrefix} applies to the names.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setNotNullColumn($value)
+	{
+		$this->_notNullColumn = ($value === null || $value === '') ? null : (string) $value;
+	}
+
+	/**
+	 * Checks the `notNullColumn` rule against a nested row.
+	 * @param array $nestedRow the row of {@see getNestedRow}.
+	 * @return bool false when the property has a `notNullColumn` and every one
+	 * of its columns is null or absent in the row; true otherwise.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function acceptsNestedRow($nestedRow)
+	{
+		if ($this->_notNullColumn === null) {
+			return true;
+		}
+		$lower = array_change_key_case($nestedRow, CASE_LOWER);
+		foreach (explode(',', $this->_notNullColumn) as $column) {
+			if (($lower[strtolower(trim($column))] ?? null) !== null) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Returns the row that the nested result map of this property reads.
 	 * @param array $row result set row.
 	 * @return array the row, or with a {@see getColumnPrefix ColumnPrefix} the
@@ -420,10 +462,9 @@ class TResultProperty extends \Prado\TComponent
 	{
 		$value = null;
 		$index = $this->getColumnIndex();
-		$name = $this->getColumn();
-		if ($index > 0 && isset($row[$index])) {
-			$value = $this->getTypedValue($registry, $row[$index]);
-		} elseif (isset($row[$name])) {
+		$name = (string) $this->getColumn();
+		$found = false;
+		if (isset($row[$name])) {
 			$value = $this->getTypedValue($registry, $row[$name]);
 		} else {
 			// Case-insensitive fallback for drivers that return column names in a
@@ -433,7 +474,15 @@ class TResultProperty extends \Prado\TComponent
 			foreach ($row as $key => $val) {
 				if (strtolower((string) $key) === $nameLower) {
 					$value = $this->getTypedValue($registry, $val);
+					$found = true;
 					break;
+				}
+			}
+			// The zero-based column position applies when the row has no column of the name.
+			if (!$found && $index >= 0 && ($name === null || $name === '' || !array_key_exists($name, $row))) {
+				$values = array_values($row);
+				if (isset($values[$index])) {
+					$value = $this->getTypedValue($registry, $values[$index]);
 				}
 			}
 		}
@@ -465,7 +514,7 @@ class TResultProperty extends \Prado\TComponent
 	protected function createTypeHandler($registry)
 	{
 		$type = $this->getTypeHandler() ? $this->getTypeHandler() : $this->getType();
-		$handler = $registry->getTypeHandler($type);
+		$handler = $registry->getTypeHandler($type, $this->getDbType());
 		if ($handler === null && $this->getTypeHandler()) {
 			$handler = Prado::createComponent($type);
 		}
@@ -540,6 +589,9 @@ class TResultProperty extends \Prado\TComponent
 		}
 		if ($this->_columnIndex == -1) {
 			$exprops[] = "\0$cn\0_columnIndex";
+		}
+		if ($this->_notNullColumn === null) {
+			$exprops[] = "\0$cn\0_notNullColumn";
 		}
 		if ($this->_nestedResultMapName === null) {
 			$exprops[] = "\0$cn\0_nestedResultMapName";

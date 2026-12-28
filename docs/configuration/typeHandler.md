@@ -83,10 +83,45 @@ A `<typeHandler>` element in a mapping file is not loaded. Register the handler 
 |---|---|---|
 | `class` | Yes, without `handler` | Fully qualified PHP class name of the `TSqlMapTypeHandler` subclass. |
 | `type` | No | Name that result and parameter properties match with their `type`. The registry indexes the handler by this name. Defaults to the class name. |
-| `dbType` | No | Database type label of the handler. `TSqlMapTypeHandlerRegistry::getDbTypeHandler()` finds the handler by it. Result and parameter mapping do not look up a handler by `dbType`. Defaults to `"NULL"` when omitted. |
+| `dbType` | No | Database type of the handler. It distinguishes several handlers of one `type`. See [Several handlers for one type](#several-handlers-for-one-type). `TSqlMapTypeHandlerRegistry::getDbTypeHandler()` also finds the handler by it. Defaults to `"NULL"` when omitted. |
 | `handler`, `javaType`, `jdbcType` | No | MyBatis form. `handler` is the class, `javaType` is the `type`, and `jdbcType` is the `dbType`. |
 
-A handler registered with a `type` that another handler has replaces that handler.
+### Several handlers for one type
+
+Several handlers may register for one `type` with different `dbType` values.
+
+```xml
+<typeHandlers>
+    <typeHandler class="App\TypeHandlers\OuiNonBoolHandler" type="bool" dbType="OUINON" />
+    <typeHandler class="App\TypeHandlers\YesNoBoolHandler"  type="bool" dbType="YESNO" />
+</typeHandlers>
+```
+
+| `<result>` or `<parameter>` | Handler applied |
+|---|---|
+| `type` and a `dbType` that a handler of the type has | That handler. The `dbType` matches in any letter case. |
+| `type` and any other `dbType` | The handler registered last for the type. |
+| `type` only | The handler registered last for the type. |
+| `dbType` only | None. |
+
+A handler registered with the `type` and `dbType` of another handler replaces that handler.
+
+### package
+
+A `<package name="">` child of `<typeHandlers>` registers each concrete `TSqlMapTypeHandler` subclass of a namespace and of its sub-namespaces.
+
+```xml
+<typeHandlers>
+    <package name="App\Handler" />
+</typeHandlers>
+```
+
+| Rule | Detail |
+|---|---|
+| Namespace | It resolves through the PSR-4 prefixes of the Composer class loaders. A dot may replace the backslash: `App.Handler`. |
+| Unresolved namespace | `TSqlMapConfigurationException`. |
+| Abstract class, or a class of another kind | Not registered. |
+| `type` and `dbType` | The values that the handler class itself returns. The `type` defaults to the class name. |
 
 ---
 
@@ -108,6 +143,7 @@ Name the handler class in the `typeHandler` attribute of a [`<result>`](../mappi
 | `typeHandler` names a registered `type` | The registered handler. |
 | `typeHandler` names an unregistered class | A new instance of the class. |
 | `type` equals a registered `type`, no `typeHandler` | The registered handler. |
+| `type` or `typeHandler` names a registered `type`, with a `dbType` | The handler of that `type` with the same `dbType`, or else the handler registered last for the type. |
 | `dbType` only | None. |
 
 ### In a parameter map

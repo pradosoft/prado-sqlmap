@@ -18,6 +18,7 @@ use Prado\Data\SqlMap\Configuration\TSqlMapInsert;
 use Prado\Data\SqlMap\Configuration\TSqlMapStatement;
 use Prado\Data\SqlMap\Configuration\TSqlMapSelectKey;
 use Prado\Data\SqlMap\DataMapper\TLazyLoadList;
+use Prado\Data\SqlMap\DataMapper\TLazyLoadObject;
 use Prado\Data\SqlMap\DataMapper\TPropertyAccess;
 use Prado\Data\SqlMap\DataMapper\TSqlMapExecutionException;
 use Prado\Data\SqlMap\TSqlMapManager;
@@ -579,14 +580,24 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 			$resultObject = $postSelect->getResultObject();
 
 			if ($method == self::QUERY_FOR_LIST || $method == self::QUERY_FOR_ARRAY) {
-				$values = $statement->executeQueryForList($connection, $keys, null);
+				$values = $this->getManager()->getSqlMapGateway()->queryNested(
+					'queryForList',
+					$statement,
+					$keys,
+					fn () => $statement->executeQueryForList($connection, $keys, null)
+				);
 
 				if ($method == self::QUERY_FOR_ARRAY && is_object($values) && method_exists($values, 'toArray')) {
 					$values = $values->toArray();
 				}
 				TPropertyAccess::set($resultObject, $property, $values);
 			} elseif ($method == self::QUERY_FOR_OBJECT) {
-				$value = $statement->executeQueryForObject($connection, $keys, null);
+				$value = $this->getManager()->getSqlMapGateway()->queryNested(
+					'queryForObject',
+					$statement,
+					$keys,
+					fn () => $statement->executeQueryForObject($connection, $keys, null)
+				);
 				TPropertyAccess::set($resultObject, $property, $value);
 			}
 		}
@@ -823,7 +834,7 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 				}
 				$nestedMap = $this->getManager()->getResultMap($nested);
 				$nestedRow = $property->getNestedRow($row);
-				if (!$this->hasResultMapRowData($nestedMap, $nestedRow)) {
+				if (!$property->acceptsNestedRow($nestedRow) || !$this->hasResultMapRowData($nestedMap, $nestedRow)) {
 					continue;
 				}
 				$groupKey = $parentKey . '.' . $property->getProperty() . ':' . $this->getResultMapGroupKey($nestedMap, $nestedRow);
@@ -1064,7 +1075,7 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 				$nested = $nested->resolveSubMap($registry, $nestedRow);
 				$obj = null;
 				// Constructor arguments come from the row, so a row without data creates no instance.
-				if (count($nested->getConstructorArgs()) === 0 || $this->hasResultMapRowData($nested, $nestedRow)) {
+				if ($property->acceptsNestedRow($nestedRow) && (count($nested->getConstructorArgs()) === 0 || $this->hasResultMapRowData($nested, $nestedRow))) {
 					$obj = $nested->createInstanceOfResult($registry, $nestedRow);
 					if (!$this->fillPropertyWithResultMap($nested, $nestedRow, $obj)) {
 						$obj = null;
@@ -1116,6 +1127,19 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 			$postSelect->setMethod(self::QUERY_FOR_ARRAY);
 		} else {
 			$postSelect->setMethod(self::QUERY_FOR_OBJECT);
+			if ($property->getLazyLoad()) {
+				$lazy = null;
+				if ($key !== null && $key !== [] && (!is_array($key) || array_filter($key, fn ($value) => $value !== null))) {
+					$lazy = TLazyLoadObject::newInstance($statement, $key, $property->getType());
+					$isLazy = $lazy !== null;
+				} else {
+					// An association without a key has no object.
+					$isLazy = true;
+				}
+				if ($isLazy) {
+					TPropertyAccess::set($resultObject, $property->getProperty(), $lazy);
+				}
+			}
 		}
 
 		if (!$isLazy) {

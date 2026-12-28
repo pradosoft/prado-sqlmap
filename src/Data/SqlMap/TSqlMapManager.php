@@ -67,6 +67,7 @@ class TSqlMapManager extends \Prado\TComponent
 	private $_connection;
 	private $_gateway;
 	private $_interceptors = [];
+	private $_transactionManagerType = 'JDBC';
 	private $_cacheDependencies;
 	/**
 	 * @var ?string package version that built this manager. Null for a manager
@@ -96,6 +97,7 @@ class TSqlMapManager extends \Prado\TComponent
 		'useGeneratedKeys' => false,
 		'useStatementNamespaces' => false,
 		'localCacheScope' => 'SESSION',
+		'defaultStatementTimeout' => null,
 	];
 
 	/**
@@ -235,6 +237,7 @@ class TSqlMapManager extends \Prado\TComponent
 	 * | `useGeneratedKeys` | boolean | false | every insert statement returns the last insert ID |
 	 * | `useStatementNamespaces` | boolean | false | a `<sqlMap namespace="">` root qualifies the IDs it defines, as a `<mapper namespace="">` root does |
 	 * | `localCacheScope` | `SESSION`, `STATEMENT` | `SESSION` | `SESSION`: the gateway keeps the results of select statements until a statement changes data; `STATEMENT`: it keeps none |
+	 * | `defaultStatementTimeout` | seconds | none | execution time limit of a statement without a `timeout` attribute; see {@see \Prado\Data\SqlMap\Statements\TStatementTimeout} |
 	 *
 	 * @param string $name setting name.
 	 * @param mixed $value setting value.
@@ -429,6 +432,39 @@ class TSqlMapManager extends \Prado\TComponent
 		}
 
 		return $this->_cacheDependencies;
+	}
+
+	/**
+	 * @return string the type of the `<transactionManager>` element, in upper case. The default is `JDBC`.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getTransactionManagerType()
+	{
+		return $this->_transactionManagerType;
+	}
+
+	/**
+	 * Sets the transaction manager type.
+	 *
+	 * | Type | {@see TSqlMapGateway} transactions |
+	 * |---|---|
+	 * | `MANAGED`, `EXTERNAL` | `beginTransaction()`, `commit()`, and `rollback()` leave the transaction of the connection to the application; a batch opens no transaction |
+	 * | any other, such as `JDBC` and `PDO` | the gateway begins, commits, and rolls back the transaction of the connection |
+	 * @param string $value the type.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setTransactionManagerType($value)
+	{
+		$this->_transactionManagerType = strtoupper((string) $value);
+	}
+
+	/**
+	 * @return bool whether the application manages the transactions of the connection.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getIsTransactionManaged()
+	{
+		return in_array($this->_transactionManagerType, ['MANAGED', 'EXTERNAL'], true);
 	}
 
 	/**

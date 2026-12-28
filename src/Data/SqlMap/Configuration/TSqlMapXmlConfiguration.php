@@ -95,8 +95,28 @@ class TSqlMapXmlConfiguration extends TSqlMapXmlConfigBuilder
 			$this->loadTypeAlias($alias);
 		}
 
+		foreach ($document->xpath('//typeAliases/package') as $package) {
+			foreach ($this->findPackageClasses($this->replaceProperties((string) $package['name'])) as $class) {
+				if (class_exists($class) || enum_exists($class)) {
+					$this->_manager->getTypeHandlers()->registerTypeAlias(substr($class, (int) strrpos('\\' . $class, '\\')), $class);
+				}
+			}
+		}
+
 		foreach ($document->xpath('//typeHandler') as $handler) {
 			$this->loadTypeHandler($handler);
+		}
+
+		foreach ($document->xpath('//typeHandlers/package') as $package) {
+			foreach ($this->findPackageClasses($this->replaceProperties((string) $package['name'])) as $class) {
+				if (is_subclass_of($class, \Prado\Data\SqlMap\DataMapper\TSqlMapTypeHandler::class) && !(new \ReflectionClass($class))->isAbstract()) {
+					$this->_manager->getTypeHandlers()->registerTypeHandler(new $class());
+				}
+			}
+		}
+
+		foreach ($document->xpath('//transactionManager[@type]') as $transactionManager) {
+			$this->_manager->setTransactionManagerType((string) $transactionManager['type']);
 		}
 
 		foreach ($document->xpath('//plugins/plugin') as $plugin) {
@@ -119,6 +139,10 @@ class TSqlMapXmlConfiguration extends TSqlMapXmlConfigBuilder
 
 		foreach ($document->xpath('//sqlMap | //mappers/mapper') as $sqlmap) {
 			$this->loadSqlMappingFiles($sqlmap);
+		}
+
+		foreach ($document->xpath('//mappers/package') as $package) {
+			$this->loadMapperPackage($package);
 		}
 
 		$this->resolveResultMapping();
@@ -391,7 +415,82 @@ class TSqlMapXmlConfiguration extends TSqlMapXmlConfigBuilder
 			$mapping->configure($filename);
 		} elseif (strlen($class = (string) $node['class']) > 0) {
 			$this->configureMapper($this->replaceProperties($class), false);
+		} elseif (strlen($url = (string) $node['url']) > 0) {
+			$url = $this->replaceProperties($url);
+			$scheme = parse_url($url, PHP_URL_SCHEME);
+			if ($scheme !== null && $scheme !== false && strlen($scheme) > 1 && strtolower($scheme) !== 'file') {
+				throw new TSqlMapConfigurationException('sqlmap_unsupported_mapper_url', $url, $this->_configFile);
+			}
+			$path = (is_string($scheme) && strtolower($scheme) === 'file') ? rawurldecode((string) preg_replace('#^file:(//[^/]*)?#i', '', $url)) : $url;
+			$mapping = new TSqlMapXmlMappingConfiguration($this);
+			$mapping->configure($this->getAbsoluteFilePath($this->_configFile, $path));
 		}
+	}
+
+	/**
+	 * Loads the `<package name="">` element of `<mappers>`: each interface of the
+	 * namespace is a mapper interface.
+	 * @param \SimpleXmlElement $node package node.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected function loadMapperPackage($node)
+	{
+		foreach ($this->findPackageClasses($this->replaceProperties((string) $node['name'])) as $class) {
+			if (interface_exists($class)) {
+				$this->configureMapper($class, false);
+			}
+		}
+	}
+
+	/**
+	 * Finds the classes, interfaces, and enums of a namespace and of its
+	 * sub-namespaces. The directories of the namespace come from the PSR-4
+	 * prefixes of the registered Composer class loaders. Each PHP file names
+	 * one class by its path, as PSR-4 requires, and the class is autoloaded.
+	 * @param string $namespace namespace name.
+	 * @throws TSqlMapConfigurationException if no PSR-4 prefix holds a directory for the namespace.
+	 * @return string[] class names, sorted.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function findPackageClasses($namespace)
+	{
+		$namespace = trim(str_replace('.', '\\', (string) $namespace), '\\');
+		$directories = [];
+		foreach (\Composer\Autoload\ClassLoader::getRegisteredLoaders() as $loader) {
+			foreach ($loader->getPrefixesPsr4() as $prefix => $paths) {
+				$prefix = trim($prefix, '\\');
+				if ($prefix !== '' && $namespace !== $prefix && strncmp($namespace . '\\', $prefix . '\\', strlen($prefix) + 1) !== 0) {
+					continue;
+				}
+				$relative = $prefix === '' ? $namespace : ltrim(substr($namespace, strlen($prefix)), '\\');
+				foreach ($paths as $path) {
+					$directory = rtrim($path, '/\\') . ($relative === '' ? '' : DIRECTORY_SEPARATOR . str_replace('\\', DIRECTORY_SEPARATOR, $relative));
+					if (is_dir($directory)) {
+						$directories[] = $directory;
+					}
+				}
+			}
+		}
+		if (!$directories || $namespace === '') {
+			throw new TSqlMapConfigurationException('sqlmap_package_not_found', $namespace, $this->_configFile);
+		}
+		$classes = [];
+		foreach ($directories as $directory) {
+			$files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS));
+			foreach ($files as $file) {
+				if ($file->getExtension() !== 'php') {
+					continue;
+				}
+				$relative = substr($file->getPathname(), strlen($directory) + 1, -4);
+				$class = $namespace . '\\' . str_replace(DIRECTORY_SEPARATOR, '\\', $relative);
+				if (class_exists($class) || interface_exists($class) || enum_exists($class)) {
+					$classes[$class] = true;
+				}
+			}
+		}
+		$classes = array_keys($classes);
+		sort($classes);
+		return $classes;
 	}
 
 	/**
@@ -414,8 +513,32 @@ class TSqlMapXmlConfiguration extends TSqlMapXmlConfigBuilder
 		$xml = '';
 		foreach ((new \ReflectionClass($interface))->getMethods() as $method) {
 			$attributes = $method->getAttributes(TMapperStatement::class, \ReflectionAttribute::IS_INSTANCEOF);
-			foreach ($attributes as $attribute) {
-				$xml .= $attribute->newInstance()->toXml($method->getName()) . "\n";
+			$defaults = [];
+			foreach ($method->getAttributes(\Prado\Data\SqlMap\Mapper\TMapperOptions::class) as $options) {
+				$defaults = $options->newInstance()->getOptions();
+			}
+			$statements = array_map(fn ($attribute) => $attribute->newInstance(), $attributes);
+			foreach ($method->getAttributes(\Prado\Data\SqlMap\Mapper\TMapperResults::class) as $results) {
+				$results = $results->newInstance();
+				$type = $results->getType();
+				foreach ($statements as $statement) {
+					$type ??= $statement->getOptions()['resultType'] ?? null;
+				}
+				$returnType = $method->getReturnType();
+				if ($type === null && $returnType instanceof \ReflectionNamedType && !$returnType->isBuiltin() && !is_a($returnType->getName(), \Traversable::class, true)) {
+					$type = $returnType->getName();
+				}
+				$xml .= $results->toXml($method->getName(), $type ?? 'array') . "\n";
+				$defaults['resultMap'] = $results->getId($method->getName());
+			}
+			foreach ($statements as $statement) {
+				$statementDefaults = $defaults;
+				if (isset($defaults['resultMap']) && isset($statement->getOptions()['resultType'])) {
+					// The result map of the method replaces the resultType of the statement.
+					$xml .= $statement->toXml($method->getName(), $statementDefaults, ['resultType']) . "\n";
+					continue;
+				}
+				$xml .= $statement->toXml($method->getName(), $statementDefaults) . "\n";
 			}
 		}
 		if ($xml === '') {

@@ -177,6 +177,8 @@ class TXmlScriptBuilder
 					$this->getAttribute($element, 'separator'),
 					TPropertyValue::ensureBoolean($this->getAttribute($element, 'nullable') ?? 'false')
 				);
+			case 'provider':
+				return new TProviderSqlNode($this->requireAttribute($element, 'type'), $this->requireAttribute($element, 'method'));
 			case 'bind':
 				return new TBindSqlNode($this->requireAttribute($element, 'name'), $this->requireAttribute($element, 'value'));
 		}

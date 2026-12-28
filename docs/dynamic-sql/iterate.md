@@ -45,9 +45,9 @@ With no `property` attribute the engine iterates the parameter object directly. 
 | List form | Body token | Resolves to |
 |---|---|---|
 | Named property (`property="Ids"`) | `#Ids[]#` | Current element of the `Ids` list |
-| Named property with db type | `#Ids[]:VARCHAR#` | Current element, bound as a string |
+| Named property with db type | `#Ids[]:VARCHAR#` | Current element, bound with `PDO::PARAM_STR`. See [dbType](../mappings/parameterMap.md#dbtype--pdo-type-of-the-binding). |
 | Parameter-list (no `property`) | `#[]#` | Current element of the parameter list |
-| Parameter-list with db type | `#[]:VARCHAR#` | Current element, bound as a string |
+| Parameter-list with db type | `#[]:INTEGER#` | Current element, bound with `PDO::PARAM_INT` when it is an integer or an integer string |
 
 The `[]` suffix is mandatory in the body. Writing `#Ids#` inside an `<iterate>` block refers to the whole list object, not the current element.
 

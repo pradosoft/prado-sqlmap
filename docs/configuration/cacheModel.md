@@ -52,11 +52,16 @@ Any other attribute sets the property of that name on the cache implementation. 
 
 ## flushInterval
 
-`flushInterval` sets the time-to-live for cached entries of a `Basic` cache. `LRU` and `FIFO` caches ignore it. Each attribute contributes to a combined duration in seconds. Omitting `flushInterval` means entries never expire due to time (they may still be evicted by size limits or `flushOnExecute`).
+`flushInterval` sets the time-to-live for cached entries. Each attribute contributes to a combined duration in seconds. Omitting `flushInterval` means entries never expire due to time (they may still be evicted by size limits or `flushOnExecute`).
 
 ```xml
 <flushInterval hours="0" minutes="30" seconds="0" />
 ```
+
+| Implementation | Expiry |
+|---|---|
+| `Basic` | The application cache expires the entry. |
+| `LRU`, `FIFO` | An entry older than the interval is removed when it is read. |
 
 | Attribute | Unit | Multiplier |
 |---|---|---|

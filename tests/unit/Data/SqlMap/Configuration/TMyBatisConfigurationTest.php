@@ -152,7 +152,7 @@ class TMyBatisConfigurationTest extends PHPUnit\Framework\TestCase
 		$this->assertTrue($manager->getSetting('useGeneratedKeys'));
 		$this->assertTrue($manager->getSetting('cacheEnabled'));
 		$this->assertFalse($manager->getSetting('useStatementNamespaces'));
-		$this->assertSame(['cacheEnabled', 'mapUnderscoreToCamelCase', 'autoMappingBehavior', 'useGeneratedKeys', 'useStatementNamespaces', 'localCacheScope'], array_keys(TSqlMapManager::DEFAULT_SETTINGS));
+		$this->assertSame(['cacheEnabled', 'mapUnderscoreToCamelCase', 'autoMappingBehavior', 'useGeneratedKeys', 'useStatementNamespaces', 'localCacheScope', 'defaultStatementTimeout'], array_keys(TSqlMapManager::DEFAULT_SETTINGS));
 	}
 
 	public function testUnknownSettingThrows()
@@ -298,7 +298,8 @@ class TMyBatisConfigurationTest extends PHPUnit\Framework\TestCase
 		$this->assertSame('Blog.authorKey', $statement->getParameterMap());
 		$property = $statement->parameterMap()->getProperty(0);
 		$this->assertSame('int', $property->getType());
-		$this->assertSame('PDO::PARAM_INT', $property->getDbType());
+		$this->assertSame('INTEGER', $property->getDbType());
+		$this->assertSame(\PDO::PARAM_INT, $property->getPdoType(1));
 		$this->assertSame('IN', $property->getMode());
 
 		$insert = $manager->getMappedStatement('insertAuthor')->getStatement();

@@ -226,7 +226,7 @@ Assign a `cacheModel` attribute to serve repeated queries from a cache.
 
 On the first call, results are fetched from the database and stored in the cache under a key derived from the statement id, the SQL text, and the serialized parameter. Subsequent calls with the same key return the cached value. The cache is invalidated when:
 
-- The `<flushInterval>` duration elapses, for the `Basic` implementation. `LRU` and `FIFO` caches ignore `<flushInterval>`.
+- The `<flushInterval>` duration elapses. An `LRU` or `FIFO` cache removes the expired entry when it is read.
 - Any statement listed in a `<flushOnExecute>` element executes successfully. The listed statements must be in the same mapping file as the `<cacheModel>` or in a file loaded earlier.
 - [`TSqlMapGateway::flushCaches()`](../../src/Data/SqlMap/TSqlMapGateway.php) is called explicitly.
 

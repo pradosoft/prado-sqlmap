@@ -64,13 +64,13 @@ The runtime class for result maps is [`TResultMap`](../../src/Data/SqlMap/Config
 |---|---|---|
 | `property` | Yes | Name of the property on the result object to set. Supports dot-notation for nested access (e.g., `Address.City`). |
 | `column` | No | Column name in the result set. Required for a property that reads a column. For multi-column `select` parameters use the form `ParamName=ColumnName,…`. |
-| `columnIndex` | No | Integer key of the column in the row. SqlMap fetches rows keyed by column name, so the attribute has no effect. See [columnIndex](#columnindex). |
+| `columnIndex` | No | Zero-based position of the column in the row. It applies when the result has no `column`, or the row has no column of that name. See [columnIndex](#columnindex). |
 | `type` | No | PHP type to coerce the column value to: `string`, `integer`, `float`, `boolean`, an enum class, a `DateTimeInterface` class such as `DateTimeImmutable`, or a registered type alias. `TList` and `array` mark a collection property. Any other name leaves the value unchanged. When omitted, the property receives the value as the driver returns it. |
-| `dbType` | No | Database type of the column. The attribute is stored and has no effect. |
+| `dbType` | No | Database type of the column. Among several [type handlers](../configuration/typeHandler.md#several-handlers-for-one-type) registered for the `type`, the handler with the same `dbType` applies. |
 | `nullValue` | No | PHP value assigned to the property when the column value is SQL `NULL`. See [nullValue](#nullvalue). |
 | `resultMapping` | No | ID of another `<resultMap>` used to map this property. Enables nested object graphs. Requires `groupBy` on the parent map for collection properties. |
 | `select` | No | ID of another mapped statement. SqlMap executes that statement with the value of `column` as the parameter to populate this property. Combine with `lazyLoad="true"` to defer execution. |
-| `lazyLoad` | No | `true` or `false` (default `false`). Defers execution of the `select` statement until a `TList` property is first accessed. Requires `select` to be set. See [Lazy loading](#lazy-loading). |
+| `lazyLoad` | No | `true` or `false` (default `false`). Defers execution of the `select` statement until the property is first accessed. Applies to a `TList` property, and on PHP 8.4 and later to a property that holds one object. Requires `select` to be set. See [Lazy loading](#lazy-loading). |
 | `typeHandler` | No | Class name of a custom [`TSqlMapTypeHandler`](../../src/Data/SqlMap/DataMapper/TSqlMapTypeHandler.php) registered for this property. Overrides all automatic type resolution. |
 
 ---
@@ -180,7 +180,7 @@ SqlMap iterates the result set, grouping by `Id`. For each unique `Account_Id` v
 
 ## Lazy loading
 
-The `select` attribute on a `<result>` element names another mapped statement. SqlMap executes that statement — passing the value of `column` as the parameter — and assigns the result to the property. Setting `lazyLoad="true"` on a `TList` property defers that execution until the property is first accessed.
+The `select` attribute on a `<result>` element names another mapped statement. SqlMap executes that statement — passing the value of `column` as the parameter — and assigns the result to the property. Setting `lazyLoad="true"` defers that execution until the property is first accessed. `fetchType="lazy"` is the same setting.
 
 ```xml
 <resultMap id="order-with-lines-result" class="Order" extends="lite-order-result">
@@ -198,11 +198,33 @@ The `select` attribute on a `<result>` element names another mapped statement. S
 |---|---|
 | `type` is `TList` or a `TList` subclass, or the property already holds a `TList` | The property receives a [`TObjectProxy`](../../src/Data/SqlMap/DataMapper/TObjectProxy.php) that wraps a [`TLazyLoadList`](../../src/Data/SqlMap/DataMapper/TLazyLoadList.php). |
 | `type` is `array`, or the property holds an array | The `select` statement executes immediately. The property receives an array. |
-| any other property | The `select` statement executes immediately. The property receives one object. |
+| any other property, PHP 8.4 and later | The property receives a lazy object of the class of the association, created by [`TLazyLoadObject`](../../src/Data/SqlMap/DataMapper/TLazyLoadObject.php). |
+| any other property, PHP before 8.4 | The `select` statement executes immediately. The property receives one object. |
+
+**Lazy list:**
 
 - The proxy executes the deferred `select` statement on the first method call to the list.
 - Subsequent calls use the already-loaded list.
-- The deferred `select` statement declares a [`listClass`](../statements/select.md#listclass), such as `listClass="TList"`. A lazy-loaded statement without a `listClass` throws `TSqlMapExecutionException`.
+- The list is an instance of the [`listClass`](../statements/select.md#listclass) of the deferred `select` statement. Without a `listClass` the list is a `TList`.
+
+**Lazy object:**
+
+The `select` statement executes when code first reads or writes a property of the object. The class of the lazy object is the `type` of the result property, or else the result class of the `select` statement or of its result map.
+
+```xml
+<result property="Account"
+        column="Order_AccountId"
+        select="GetAccountById"
+        lazyLoad="true"
+        type="Account" />
+```
+
+| Condition | Result |
+|---|---|
+| The key column is null | The property is `null`. No query runs. |
+| The key has no row | `TSqlMapExecutionException` on the first use of the object. |
+| The class is unknown, abstract, internal, an interface, or an enum | The `select` statement executes immediately. |
+| The result map of the `select` statement has a discriminator | The `select` statement executes immediately. |
 
 **Multi-column parameters** — when the sub-select requires multiple columns, supply them as `column="ParamA=ColA,ParamB=ColB"`:
 
@@ -255,7 +277,7 @@ A result map may use the MyBatis 3 elements. `type` on `<resultMap>` is `class`,
 | `autoMapping` | `<resultMap>` | `true` also maps each column that has no `<result>` to the property of the same name. `false` maps declared results only. Without the attribute, the [`autoMappingBehavior` setting](../mybatis.md#settings) applies. |
 | `columnPrefix` | `<association>`, `<collection>` | Prefix of the column names that the nested map reads. |
 | `fetchType` | `<association>`, `<collection>` | `lazy` or `eager`. The MyBatis name of `lazyLoad`. |
-| `notNullColumn` | | Not supported. A nested object is created when one of its mapped columns is not null. |
+| `notNullColumn` | `<association>`, `<collection>` | Comma-separated column names. The nested object is created only for a row in which one of these columns is not null. With a `columnPrefix`, the names omit the prefix. Without the attribute, a nested object is created when one of its mapped columns is not null. |
 
 `<collection>` and `<id>` replace `groupBy` and `resultMapping`. The iBATIS attributes keep working.
 
@@ -314,7 +336,7 @@ When `Document_Type` is `"Book"`, SqlMap uses the `book` result map and creates 
 |---|---|
 | `column` | Column name in the result set whose value drives submap selection. |
 | `type` | PHP type to coerce the column value to before string comparison. |
-| `columnIndex` | Integer key of the column in the row. It has no effect, as for [`<result>`](#columnindex). |
+| `columnIndex` | Zero-based position of the column in the row, as for [`<result>`](#columnindex). |
 | `nullValue` | Value used when the column is SQL `NULL`. |
 | `typeHandler` | Custom type handler class name for the discriminator column. |
 
@@ -329,22 +351,26 @@ When `Document_Type` is `"Book"`, SqlMap uses the `book` result map and creates 
 
 ## columnIndex
 
-The `columnIndex` attribute names the integer key of a column in the row. SqlMap fetches each row as an array keyed by column name, so a row has no integer keys and `columnIndex` has no effect. The `column` attribute selects the value.
+The `columnIndex` attribute is the zero-based position of a column in the row. The first column of the select list is `0`.
 
 ```xml
 <resultMap id="order-by-index" class="Order">
-    <result property="Id"         column="Order_Id"         columnIndex="1" type="integer" />
-    <result property="CardType"   column="Order_CardType"   columnIndex="2" />
-    <result property="CardNumber" column="Order_CardNumber" columnIndex="3" />
-    <result property="Street"     column="Order_Street"     columnIndex="4" />
+    <result property="Id"         columnIndex="0" type="integer" />
+    <result property="CardType"   columnIndex="1" />
+    <result property="CardNumber" column="Order_CardNumber" columnIndex="2" />
+    <result property="Street"     column="Order_Street" />
 </resultMap>
 ```
 
 | `<result>` | Value of the property |
 |---|---|
-| `column` and `columnIndex` | The value of the named column. |
 | `column` only | The value of the named column. |
-| `columnIndex` only | `null`, or the `nullValue`. |
+| `column` and `columnIndex`, the row has the named column | The value of the named column. |
+| `column` and `columnIndex`, the row has no column of that name | The value at the position. |
+| `columnIndex` only | The value at the position. |
+| `columnIndex` beyond the last column | `null`, or the `nullValue`. |
+
+The column name matches in any letter case.
 
 ---
 
