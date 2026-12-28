@@ -101,6 +101,8 @@ src/Data/SqlMap/
 ├── Mapper/                 — MyBatis mapper interfaces (2.0)
 │   ├── TMapperProxy.php                — executes the statement of an interface method; generates the implementing class
 │   └── TMapperStatement.php / TMapperSelect/Insert/Update/Delete.php  — statement attributes
+├── Plugin/                 — interceptors (2.0)
+│   └── ISqlMapInterceptor.php / TSqlMapInvocation.php
 ├── Scripting/              — MyBatis and iBATIS dynamic SQL (2.0)
 │   ├── TXmlScriptBuilder.php           — statement body XML → ISqlNode tree
 │   ├── T*SqlNode.php                   — if, choose, trim, where, set, foreach, bind, iBATIS conditional and iterate nodes
@@ -111,6 +113,8 @@ src/Data/SqlMap/
     ├── TSelectMappedStatement.php / TInsertMappedStatement.php / …
     ├── TCachingStatement.php           — cache-aware select wrapper
     ├── TPreparedStatement.php / TPreparedCommand.php
+    ├── TOutputParameters.php           — OUT/INOUT parameter read-back by driver
+    ├── TSqlMapBatchResult.php          — results of a batch flush
     ├── TPreparedStatementFactory.php
     ├── TSimpleDynamicSql.php / TStaticSql.php / TDynamicSql.php
     ├── TSqlMapObjectCollectionTree.php — groupBy result tree builder

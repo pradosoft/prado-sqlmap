@@ -1129,8 +1129,8 @@ class TSqlMapXmlMappingConfiguration extends TSqlMapXmlConfigBuilder
 	/**
 	 * Loads procedure statement from XML mapping.
 	 * A procedure loads as a generic statement. Its SQL text is the call syntax of
-	 * the database, such as `CALL swap_emails(#first#, #second#)`. Every parameter
-	 * binds as an input; output parameters are not read back.
+	 * the database, such as `CALL swap_emails(#first#, #second#)`. A parameter
+	 * with the mode `OUT` or `INOUT` receives its value after the call.
 	 * @param \SimpleXmlElement $node procedure node
 	 */
 	protected function loadProcedureTag($node)

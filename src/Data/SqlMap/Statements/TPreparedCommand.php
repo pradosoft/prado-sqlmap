@@ -13,6 +13,7 @@ namespace Prado\Data\SqlMap\Statements;
 use Prado\Data\Common\IDbCommandBuilder;
 use Prado\Data\Common\TDbMetaData;
 use Prado\Data\SqlMap\DataMapper\TSqlMapExecutionException;
+use Prado\Data\SqlMap\Plugin\TSqlMapInvocation;
 use Prado\Data\SqlMap\TSqlMapManager;
 use Prado\Prado;
 
@@ -24,6 +25,76 @@ use Prado\Prado;
  */
 class TPreparedCommand
 {
+	/** @var ?TOutputParameters output parameters of the last command. */
+	private $_outputs;
+
+	/** @var bool whether create() reuses the previous command. */
+	private $_reuse = false;
+
+	/** @var ?array the connection, SQL text, and command of the previous call. */
+	private $_reusable;
+
+	/**
+	 * Returns the output parameters of the command that {@see create} built
+	 * last, and releases them.
+	 * @return ?TOutputParameters output parameters, null when the statement has none.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function takeOutputParameters()
+	{
+		$outputs = $this->_outputs;
+		$this->_outputs = null;
+		return $outputs;
+	}
+
+	/**
+	 * Sets whether {@see create} returns the command of its previous call when
+	 * the connection and the SQL text are the same. The command keeps its
+	 * prepared PDO statement, and the new parameters replace its bindings.
+	 * A batch turns this on for the statement that it executes.
+	 * @param bool $value whether to reuse the command.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setReuseCommand($value)
+	{
+		$this->_reuse = (bool) $value;
+		$this->_reusable = null;
+	}
+
+	/**
+	 * @return string[] no property is serialized.
+	 */
+	public function __sleep()
+	{
+		return [];
+	}
+
+	/**
+	 * Finds the `OUT` and `INOUT` parameters of a prepared statement.
+	 * @param \Prado\Data\TDbConnection $connection database connection.
+	 * @param TPreparedStatement $prepared prepared statement.
+	 * @param \Prado\Data\SqlMap\Configuration\TSqlMapStatement $statement statement.
+	 * @return ?TOutputParameters output parameters, null when the statement has none.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected function createOutputParameters($connection, $prepared, $statement)
+	{
+		$properties = $prepared->getParameterNames(false);
+		$parameterMap = $prepared->getParameterMap() ?? $statement->parameterMap();
+		if (!$properties || $parameterMap === null) {
+			return null;
+		}
+		$outputs = null;
+		for ($i = 0, $k = $properties->getCount(); $i < $k; $i++) {
+			$property = $parameterMap->getProperty($i);
+			if ($property->getIsOutput()) {
+				$outputs ??= new TOutputParameters(TOutputParameters::getDriverStrategy($connection->getDriverName()), $parameterMap);
+				$outputs->add($i, $property);
+			}
+		}
+		return $outputs;
+	}
+
 	public function create(TSqlMapManager $manager, $connection, $statement, $parameterObject, $skip = null, $max = null)
 	{
 		$sqlText = $statement->getSQLText();
@@ -31,6 +102,10 @@ class TPreparedCommand
 		$prepared = $sqlText->getPreparedStatement($parameterObject);
 		$connection->setActive(true);
 		$sql = $prepared->getPreparedSql();
+		$this->_outputs = $outputs = $this->createOutputParameters($connection, $prepared, $statement);
+		if ($outputs !== null && $outputs->getStrategy() === TOutputParameters::VARIABLE) {
+			$sql = $outputs->replacePlaceholders($sql, array_keys($outputs->getProperties()));
+		}
 
 		if ($sqlText instanceof TSimpleDynamicSql) {
 			$sql = $sqlText->replaceDynamicParameter($sql, $parameterObject);
@@ -43,13 +118,62 @@ class TPreparedCommand
 			}
 			$sql = $builder->applyLimitOffset($sql, $max, $skip);
 		}
-		$command = $connection->createCommand($sql);
-		$this->applyParameterMap($manager, $command, $prepared, $statement, $parameterObject);
+		$interceptors = $manager->getInterceptors();
+		if ($interceptors) {
+			$invocation = new TSqlMapInvocation(
+				TSqlMapInvocation::PREPARE,
+				'prepare',
+				$statement,
+				null,
+				$parameterObject,
+				['skip' => $skip, 'max' => $max],
+				$connection,
+				$interceptors,
+				fn (TSqlMapInvocation $invocation) => $this->createCommand($manager, $connection, (string) $invocation->getSql(), $prepared, $statement, $parameterObject, $outputs),
+				$sql
+			);
+			return $invocation->proceed();
+		}
+		return $this->createCommand($manager, $connection, $sql, $prepared, $statement, $parameterObject, $outputs);
+	}
+
+	/**
+	 * Creates the command for SQL text and binds the parameters.
+	 * @param TSqlMapManager $manager manager.
+	 * @param \Prado\Data\TDbConnection $connection database connection.
+	 * @param string $sql SQL text with `?` placeholders.
+	 * @param TPreparedStatement $prepared prepared statement.
+	 * @param \Prado\Data\SqlMap\Configuration\TSqlMapStatement $statement statement.
+	 * @param mixed $parameterObject parameter object.
+	 * @param ?TOutputParameters $outputs output parameters of the statement.
+	 * @return \Prado\Data\TDbCommand the command.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected function createCommand($manager, $connection, $sql, $prepared, $statement, $parameterObject, $outputs)
+	{
+		if ($this->_reuse && $this->_reusable !== null && $this->_reusable[0] === $connection && $this->_reusable[1] === $sql) {
+			$command = $this->_reusable[2];
+		} else {
+			$command = $connection->createCommand($sql);
+			if ($this->_reuse) {
+				$this->_reusable = [$connection, $sql, $command];
+			}
+		}
+		$this->applyParameterMap($manager, $command, $prepared, $statement, $parameterObject, $outputs);
 
 		return $command;
 	}
 
-	protected function applyParameterMap($manager, $command, $prepared, $statement, $parameterObject)
+	/**
+	 * Binds the parameters of a statement to a command.
+	 * @param TSqlMapManager $manager manager.
+	 * @param \Prado\Data\TDbCommand $command command.
+	 * @param TPreparedStatement $prepared prepared statement.
+	 * @param \Prado\Data\SqlMap\Configuration\TSqlMapStatement $statement statement.
+	 * @param mixed $parameterObject parameter object.
+	 * @param ?TOutputParameters $outputs output parameters of the statement.
+	 */
+	protected function applyParameterMap($manager, $command, $prepared, $statement, $parameterObject, $outputs = null)
 	{
 		$properties = $prepared->getParameterNames(false);
 		//$parameters = $prepared->getParameterValues();
@@ -58,13 +182,16 @@ class TPreparedCommand
 			$driverName = $command->getConnection()->getDriverName();
 			$parameterMap = $prepared->getParameterMap() ?? $statement->parameterMap();
 			$bindings = $prepared->getBindings();
+			$outputProperties = $outputs !== null ? $outputs->getProperties() : [];
+			$position = 0;
 			for ($i = 0, $k = $properties->getCount(); $i < $k; $i++) {
 				$property = $parameterMap->getProperty($i);
+				$isOutput = isset($outputProperties[$i]);
 				$source = $parameterObject;
 				if ($bindings && array_key_exists(preg_split('/[.\[]/', (string) $property->getProperty(), 2)[0], $bindings)) {
 					$source = $bindings;
 				}
-				$value = $parameterMap->getPropertyValue($registry, $property, $source);
+				$value = (!$isOutput || $property->getIsInput()) ? $parameterMap->getPropertyValue($registry, $property, $source) : null;
 				if ($value instanceof \BackedEnum) {
 					$value = $value->value;
 				} elseif ($value instanceof \UnitEnum) {
@@ -76,20 +203,38 @@ class TPreparedCommand
 					// pdo_firebird binds a PHP bool only to a BOOLEAN column; integer flag columns take 0 or 1.
 					$value = (int) $value;
 				}
-				$dbType = $property->getDbType();
-				if ($dbType == '') { //relies on PHP lax comparison
+				$dbType = (string) $property->getDbType();
+				if ($isOutput) {
+					$outputs->add($i, $property, $value);
+					if ($outputs->getStrategy() === TOutputParameters::VARIABLE) {
+						// The placeholder is a session variable.
+						continue;
+					}
+					if ($outputs->getStrategy() === TOutputParameters::BIND) {
+						$pdoType = strpos($dbType, 'PDO::') === 0 ? constant($dbType) : \PDO::PARAM_STR;
+						$command->bindParameter(
+							++$position,
+							$outputs->getReference($i),
+							$pdoType | \PDO::PARAM_INPUT_OUTPUT,
+							$property->getSize() ?? TOutputParameters::DEFAULT_SIZE
+						);
+						continue;
+					}
+				}
+				$position++;
+				if ($dbType === '') {
 					// null: the driver takes untyped parameters, as pdo_ibm does for a null.
 					$pdoType = $command->getColumnTypeFromValue($value);
 					if ($pdoType !== null) {
-						$command->bindValue($i + 1, $value, $pdoType);
+						$command->bindValue($position, $value, $pdoType);
 					} else {
-						$command->bindValue($i + 1, $value);
+						$command->bindValue($position, $value);
 					}
 				} elseif (strpos($dbType, 'PDO::') === 0) {
-					$command->bindValue($i + 1, $value, constant($property->getDbType()));
+					$command->bindValue($position, $value, constant($dbType));
 				} //assumes PDO types, e.g. PDO::PARAM_INT
 				else {
-					$command->bindValue($i + 1, $value);
+					$command->bindValue($position, $value);
 				}
 			}
 		}

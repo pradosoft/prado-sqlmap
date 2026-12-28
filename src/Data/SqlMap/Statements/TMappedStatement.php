@@ -173,7 +173,14 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 	public function executeQueryForList($connection, $parameter, $result = null, $skip = -1, $max = -1, $delegate = null)
 	{
 		$sql = $this->_command->create($this->_manager, $connection, $this->_statement, $parameter, $skip, $max);
-		return $this->runQueryForList($connection, $parameter, $sql, $result, $delegate);
+		$outputs = $this->_command->takeOutputParameters();
+		if ($outputs === null || $outputs->getStrategy() === TOutputParameters::ROW) {
+			return $this->runQueryForList($connection, $parameter, $sql, $result, $delegate);
+		}
+		$outputs->prepare($connection);
+		$list = $this->runQueryForList($connection, $parameter, $sql, $result, $delegate);
+		$outputs->apply($connection, $this->_manager->getTypeHandlers(), $parameter);
+		return $list;
 	}
 
 	/**
@@ -356,7 +363,14 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 	public function executeQueryForObject($connection, $parameter, $result = null)
 	{
 		$sql = $this->_command->create($this->_manager, $connection, $this->_statement, $parameter);
-		return $this->runQueryForObject($connection, $sql, $result);
+		$outputs = $this->_command->takeOutputParameters();
+		if ($outputs === null || $outputs->getStrategy() === TOutputParameters::ROW) {
+			return $this->runQueryForObject($connection, $sql, $result);
+		}
+		$outputs->prepare($connection);
+		$object = $this->runQueryForObject($connection, $sql, $result);
+		$outputs->apply($connection, $this->_manager->getTypeHandlers(), $parameter);
+		return $object;
 	}
 
 	/**
@@ -404,7 +418,7 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 		$generatedKey = $this->getPreGeneratedSelectKey($connection, $parameter);
 
 		$command = $this->_command->create($this->_manager, $connection, $this->_statement, $parameter);
-		$result = $command->execute();
+		$this->executeCommand($connection, $command, $parameter);
 
 		if ($generatedKey === null) {
 			$generatedKey = $this->getPostGeneratedSelectKey($connection, $parameter);
@@ -513,9 +527,40 @@ class TMappedStatement extends \Prado\TComponent implements IMappedStatement
 	public function executeUpdate($connection, $parameter)
 	{
 		$sql = $this->_command->create($this->getManager(), $connection, $this->_statement, $parameter);
-		$affectedRows = $sql->execute();
+		$affectedRows = $this->executeCommand($connection, $sql, $parameter);
 		$this->executePostSelect($connection);
 		$this->onExecuteQuery($sql);
+		return $affectedRows;
+	}
+
+	/**
+	 * Executes the command of a statement that returns no result objects, and
+	 * writes the values of its `OUT` and `INOUT` parameters to the parameter
+	 * object. See {@see TOutputParameters}.
+	 * @param \Prado\Data\TDbConnection $connection database connection
+	 * @param \Prado\Data\TDbCommand $command command that {@see TPreparedCommand::create} built last.
+	 * @param mixed $parameter parameter object of the statement.
+	 * @return int the number of rows affected.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected function executeCommand($connection, $command, &$parameter)
+	{
+		$outputs = $this->_command->takeOutputParameters();
+		if ($outputs === null) {
+			return $command->execute();
+		}
+		$registry = $this->getManager()->getTypeHandlers();
+		$outputs->prepare($connection);
+		if ($outputs->getStrategy() === TOutputParameters::ROW) {
+			$reader = $command->query();
+			$row = $reader->read();
+			$affectedRows = $reader->getRowCount();
+			$reader->close();
+			$outputs->apply($connection, $registry, $parameter, is_array($row) ? $row : null);
+			return $affectedRows;
+		}
+		$affectedRows = $command->execute();
+		$outputs->apply($connection, $registry, $parameter);
 		return $affectedRows;
 	}
 

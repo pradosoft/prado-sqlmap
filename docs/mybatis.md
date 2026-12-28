@@ -31,7 +31,8 @@ This page maps each MyBatis 3 feature to its prado-sqlmap form.
 | `<environments>`, `<environment>`, `<dataSource>` | Supported. The data source takes a PDO `dsn`. `<transactionManager>` is read and has no effect. |
 | `<databaseIdProvider>` | Supported. Each `<property>` maps a PDO driver name to a database id. |
 | `<mappers>` | `resource` and `class` are supported. `url` and `<package>` are not. |
-| `<objectFactory>`, `<objectWrapperFactory>`, `<reflectorFactory>`, `<plugins>` | Not supported. |
+| `<plugins>`, `<plugin interceptor="">` | Supported. See [Plugins](session.md#plugins). |
+| `<objectFactory>`, `<objectWrapperFactory>`, `<reflectorFactory>` | Not supported. |
 
 ### Settings
 
@@ -42,6 +43,7 @@ This page maps each MyBatis 3 feature to its prado-sqlmap form.
 | `autoMappingBehavior` | `NONE`, `PARTIAL`, `FULL` | `PARTIAL` | Which result maps map columns that have no `<result>`: none, those without nested result maps, or all. |
 | `useGeneratedKeys` | `true`, `false` | `false` | Every insert statement returns the last insert ID. |
 | `useStatementNamespaces` | `true`, `false` | `false` | A `<sqlMap namespace="">` root qualifies its IDs as a `<mapper>` root does. |
+| `localCacheScope` | `SESSION`, `STATEMENT` | `SESSION` | `SESSION`: the gateway holds the results of select statements. `STATEMENT`: it holds none. |
 
 Automatic mapping applies to a result object. A result map whose class is `array` maps its declared results only. The `autoMapping` attribute of a `<resultMap>` overrides the setting for that map.
 
@@ -68,7 +70,7 @@ Automatic mapping applies to a result object. A result map whose class is `array
 | `useGeneratedKeys`, `keyProperty`, `keyColumn` | Supported on insert statements. `keyColumn` names the sequence for a driver that reads the last insert ID from a sequence. |
 | `timeout`, `fetchSize`, `statementType`, `resultSetType`, `resultOrdered`, `resultSets`, `lang` | Read and stored. They have no effect. |
 
-A statement with `statementType="CALLABLE"` runs as a prepared statement. Output parameters are not read back.
+A statement with `statementType="CALLABLE"` runs as a prepared statement. A parameter with `mode=OUT` or `mode=INOUT` receives its value after the statement executes. See [mode](mappings/parameterMap.md#mode--parameter-direction).
 
 ## Namespaces
 
@@ -112,6 +114,8 @@ MyBatis requires a `<databaseIdProvider>` before `databaseId` applies. prado-sql
 | `insert(statement, parameter)` | `insert($statement, $parameter)` | The generated key. MyBatis returns the affected row count. |
 | `update`, `delete` | `update()`, `delete()` | The affected row count. |
 | `commit()`, `rollback()` | `beginTransaction()`, `commit()`, `rollback()` | |
+| `clearCache()` | `clearCache()` | |
+| `flushStatements()` | `startBatch()`, `flushStatements()`, `executeBatch()` | A list of `TSqlMapBatchResult`; `executeBatch()` returns the affected row count. |
 | `getMapper(Class)` | `getMapper($interface)` | An instance of the [mapper interface](mappers.md). |
 
 ## Types
@@ -133,9 +137,12 @@ Built-in type aliases: `map`, `hashmap`, `hashtable`, `list`, `arraylist`, and `
 | `insert()` return value | affected row count | generated key |
 | `databaseId` without a provider | not applied | the PDO driver name applies |
 | Second-level cache scope | a namespace | a namespace, stored in a [cache model](configuration/cacheModel.md) |
-| First-level (session) cache | per `SqlSession` | none |
+| First-level (session) cache | per `SqlSession` | per `TSqlMapGateway`; nested selects are not cached. See [Session Cache](session.md#session-cache). |
 | Lazy loading | proxies for associations and collections | `fetchType="lazy"` on a property with a `select` statement and the type `TList` |
-| Batch executor, plugins, multiple result sets | supported | not supported |
+| Batch executor | `ExecutorType.BATCH` | `startBatch()`; one prepared statement for consecutive executions, one statement sent for each. See [Batch](session.md#batch). |
+| Plugins | `@Intercepts` signatures on four interfaces | `EXECUTE` and `PREPARE` invocations. See [Plugins](session.md#plugins). |
+| Stored-procedure output parameters | JDBC `CallableStatement` | by driver: bound variables, session variables, or the result row |
+| Multiple result sets | supported | not supported |
 | Annotations | `@Select`, `@Insert`, `@Update`, `@Delete`, `@Options`, ... | The attributes `TMapperSelect`, `TMapperInsert`, `TMapperUpdate`, and `TMapperDelete` |
 
 ---

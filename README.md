@@ -295,7 +295,7 @@ Maps named positions in a `?`-placeholder statement to object properties.
 | `type` | PHP type to coerce the property value to before binding |
 | `nullValue` | If the property equals this value, bind `NULL` to the parameter instead. An int or float value matches by its string form. |
 | `typeHandler` | Class name of a type handler, or the `type` of a registered type handler, to convert the value |
-| `mode` | `IN`, `OUT`, or `INOUT`. Accepted and stored. Every parameter binds as an input. |
+| `mode` | `IN`, `OUT`, or `INOUT`. An `OUT` or `INOUT` parameter receives its value from the database after the statement executes. See [mode](docs/mappings/parameterMap.md#mode--parameter-direction). |
 
 ---
 
@@ -385,11 +385,11 @@ Generic statement element — accepts any SQL and any result type. Use when the 
 
 #### `<procedure>`
 
-Calls a stored procedure. A `<procedure>` loads as a `<statement>`. The body is the call syntax of the database. Every parameter binds as an input. Output parameters are not read back.
+Calls a stored procedure. A `<procedure>` loads as a `<statement>`. The body is the call syntax of the database. `OUT` and `INOUT` parameters are written to the parameter object, which is an object.
 
 ```xml
-<procedure id="SwapEmailAddresses" parameterClass="array">
-    CALL ps_swap_email_address(#first#, #second#)
+<procedure id="SwapEmailAddresses" parameterClass="App\Model\EmailSwap">
+    CALL ps_swap_email_address(#{first, mode=INOUT}, #{second, mode=INOUT})
 </procedure>
 ```
 
@@ -919,7 +919,7 @@ Clinton Begin started iBATIS in 2001, and its SQL Maps component (2002) mapped S
 
 ## Versioning
 
-The package has its own version line, starting at 1.0.0, independent of the PRADO framework version. Version 2.0 adds the [MyBatis 3 formats and features](docs/mybatis.md): dynamic SQL, mapper interfaces, nested result maps, and the `SqlSession` methods. The first release pairs with PRADO 4.4, the release that removes SqlMap from the framework. Point releases stay backward compatible. Changes are listed in the [changelog](CHANGELOG.md). The version is available at runtime as `TSqlMapManager::VERSION`, and `TSqlMapManager::getVersion()` reports the version that built a manager instance.
+The package has its own version line, starting at 1.0.0, independent of the PRADO framework version. Version 2.0 adds the [MyBatis 3 formats and features](docs/mybatis.md): dynamic SQL, mapper interfaces, nested result maps, the `SqlSession` methods, and the [session cache, batches, and plugins](docs/session.md). The first release pairs with PRADO 4.4, the release that removes SqlMap from the framework. Point releases stay backward compatible. Changes are listed in the [changelog](CHANGELOG.md). The version is available at runtime as `TSqlMapManager::VERSION`, and `TSqlMapManager::getVersion()` reports the version that built a manager instance.
 
 ## License
 

@@ -42,7 +42,8 @@ Each `<parameter>` child corresponds, in declaration order, to one `?` in the SQ
 | `numericScale` | no | — | Number of decimal places. A float value is rounded to this scale before it binds. |
 | `nullValue` | no | — | A PHP-side sentinel value that binds as SQL `NULL`. See [nullValue](#nullvalue--mapping-php-sentinels-to-sql-null). |
 | `typeHandler` | no | — | Class name of a [`TSqlMapTypeHandler`](../../src/Data/SqlMap/DataMapper/TSqlMapTypeHandler.php) that converts the value for this parameter. |
-| `mode` | no | — | `IN`, `OUT`, or `INOUT`. The attribute is stored and has no effect. `direction` is the same attribute. See [mode](#mode--parameter-direction). |
+| `mode` | no | `IN` | `IN`, `OUT`, or `INOUT`. An `OUT` or `INOUT` parameter receives its value from the database. `direction` is the same attribute. See [mode](#mode--parameter-direction). |
+| `size` | no | 4000 | Length of the bound variable of an `OUT` or `INOUT` parameter, for the drivers that bind output parameters. |
 
 ## Order Matters — Left-to-Right Binding
 
@@ -64,20 +65,53 @@ The number of `<parameter>` elements must equal the number of `?` placeholders. 
 
 ## mode — Parameter Direction
 
-Every parameter binds as an input. SqlMap stores the `mode` attribute and does not read output values back into the parameter object.
+The `mode` attribute gives the direction of a parameter. `direction` is the same attribute.
+
+| `mode` | Other accepted names | The statement reads the property | The statement writes the property |
+|---|---|---|---|
+| `IN` (default) | `Input` | Yes | No |
+| `OUT` | `Output` | No. The placeholder binds NULL. | Yes |
+| `INOUT` | `InputOutput` | Yes | Yes |
+
+After the statement executes, SqlMap writes the value of each `OUT` and `INOUT` parameter to its property of the parameter object. The `type` or `typeHandler` of the parameter converts the value.
 
 ```xml
 <parameterMap id="CalcTaxMap">
     <parameter property="subtotal" mode="IN" type="float" />
     <parameter property="taxRate"  mode="IN" type="float" />
+    <parameter property="tax"      mode="OUT" type="float" />
 </parameterMap>
 
-<procedure id="calculateTax" parameterMap="CalcTaxMap" resultClass="float">
-    CALL sp_calc_tax(?, ?)
+<procedure id="calculateTax" parameterMap="CalcTaxMap">
+    CALL sp_calc_tax(?, ?, ?)
 </procedure>
 ```
 
-A procedure returns its values through its result set. `TSqlMapGateway::queryForObject('calculateTax', $order)` returns the first row of that result set.
+```php
+$sqlmap->update('calculateTax', $order);
+echo $order->tax;
+```
+
+The inline form is `#{tax, mode=OUT, javaType=float}` or `#tax,mode=OUT,type=float#`.
+
+| Rule | Detail |
+|---|---|
+| Parameter object | It is an object. An array parameter is a copy and receives no values. |
+| Gateway method | `update()`, `delete()`, and `insert()` write the values with every driver. `queryForObject()` and `queryForList()` write them with the drivers that bind or use session variables. |
+| Placeholder | Each `OUT` and `INOUT` parameter has a placeholder in the SQL. |
+
+The PDO driver determines how SqlMap reads the values:
+
+| Driver | Method | Notes |
+|---|---|---|
+| `sqlsrv`, `oci`, `ibm`, `odbc` | The parameter binds with `PDO::PARAM_INPUT_OUTPUT`. | The `size` attribute is the length of the bound variable. The default is 4000. A `dbType` of `PDO::PARAM_INT` binds an integer. |
+| `mysql` | A session variable `@sqlmap_out_N` replaces the placeholder. SqlMap sets it before the call for `INOUT` and selects it after the call. | |
+| `pgsql`, `firebird`, and others | The first row that the statement returns holds the values. | A column matches a parameter by the `column` attribute, or else by the property name, in any letter case. When no column matches, the columns match the output parameters by position. |
+
+The output parameter support is verified on PostgreSQL and MySQL. The `PDO::PARAM_INPUT_OUTPUT` binding follows the PDO documentation of each driver.
+
+A procedure also returns values through a result set. `queryForObject()` and `queryForList()` map it as for a select statement.
+
 
 ## dbType — PDO Type of the Binding
 

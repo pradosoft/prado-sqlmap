@@ -100,3 +100,6 @@ sqlmap_foreach_collection_null			= The collection expression ''{0}'' of a <forea
 
 # TSqlMapGateway.php (2.0)
 sqlmap_too_many_results					= Statement ''{0}'' returned {1} results for selectOne(); expected one result or none.
+
+# Plugin (2.0)
+sqlmap_invalid_interceptor				= The plugin interceptor ''{0}'' in file ''{1}'' does not implement ISqlMapInterceptor.

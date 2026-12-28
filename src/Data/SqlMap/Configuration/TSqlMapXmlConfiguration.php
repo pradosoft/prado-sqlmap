@@ -11,6 +11,7 @@
 namespace Prado\Data\SqlMap\Configuration;
 
 use Prado\Data\SqlMap\TSqlMapManager;
+use Prado\Data\SqlMap\DataMapper\TPropertyAccess;
 use Prado\Data\SqlMap\DataMapper\TSqlMapConfigurationException;
 use Prado\Data\SqlMap\Mapper\TMapperStatement;
 use Prado\Data\TDbConnection;
@@ -49,7 +50,7 @@ class TSqlMapXmlConfiguration extends TSqlMapXmlConfigBuilder
 	 * @since 2.0.0 (prado-sqlmap)
 	 */
 	public const GLOBAL_PROPERTY_XPATH = '//property[not(parent::cacheModel or parent::cache or parent::include'
-		. ' or parent::dataSource or parent::databaseIdProvider or parent::typeHandler or parent::connection)]';
+		. ' or parent::dataSource or parent::databaseIdProvider or parent::typeHandler or parent::connection or parent::plugin)]';
 
 	/**
 	 * @param TSqlMapManager $manager manager instance.
@@ -96,6 +97,10 @@ class TSqlMapXmlConfiguration extends TSqlMapXmlConfigBuilder
 
 		foreach ($document->xpath('//typeHandler') as $handler) {
 			$this->loadTypeHandler($handler);
+		}
+
+		foreach ($document->xpath('//plugins/plugin') as $plugin) {
+			$this->loadPlugin($plugin);
 		}
 
 		foreach ($document->xpath('//connection[last()]') as $conn) {
@@ -193,6 +198,26 @@ class TSqlMapXmlConfiguration extends TSqlMapXmlConfigBuilder
 			$alias = (($pos = strrpos($type, '\\')) !== false) ? substr($type, $pos + 1) : $type;
 		}
 		$this->_manager->getTypeHandlers()->registerTypeAlias($alias, $type);
+	}
+
+	/**
+	 * Registers the interceptor of a `<plugin interceptor="">` element. Each
+	 * `<property name="" value="">` child sets a property of the interceptor.
+	 * @param \SimpleXmlElement $node plugin node.
+	 * @throws TSqlMapConfigurationException if the class is not an {@see \Prado\Data\SqlMap\Plugin\ISqlMapInterceptor}.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected function loadPlugin($node)
+	{
+		$class = $this->_manager->getTypeHandlers()->resolveTypeAlias($this->replaceProperties((string) $node['interceptor']));
+		$interceptor = $class !== '' ? Prado::createComponent($class) : null;
+		if (!$interceptor instanceof \Prado\Data\SqlMap\Plugin\ISqlMapInterceptor) {
+			throw new TSqlMapConfigurationException('sqlmap_invalid_interceptor', $class, $this->_configFile);
+		}
+		foreach ($node->xpath('property') as $property) {
+			TPropertyAccess::set($interceptor, (string) $property['name'], $this->replaceProperties((string) $property['value']));
+		}
+		$this->_manager->addInterceptor($interceptor);
 	}
 
 	/**

@@ -37,6 +37,7 @@ class TParameterProperty extends \Prado\TComponent
 	private $_nullValue;
 	private $_mode;
 	private $_numericScale;
+	private $_size;
 
 	/**
 	 * PDO parameter types for JDBC type names.
@@ -204,7 +205,56 @@ class TParameterProperty extends \Prado\TComponent
 	}
 
 	/**
-	 * The parameter mode is stored for MyBatis mapper files. Every parameter binds as an input.
+	 * @return bool whether the statement reads the value of the parameter. True
+	 * for every mode other than `OUT`.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getIsInput()
+	{
+		return !in_array($this->normalizeMode(), ['OUT', 'OUTPUT'], true);
+	}
+
+	/**
+	 * @return bool whether the statement writes a value to the parameter. True
+	 * for the modes `OUT` and `INOUT`, and for the iBATIS.NET names `Output`
+	 * and `InputOutput`.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getIsOutput()
+	{
+		return in_array($this->normalizeMode(), ['OUT', 'OUTPUT', 'INOUT', 'INPUTOUTPUT'], true);
+	}
+
+	/**
+	 * @return string the mode in upper case letters only.
+	 */
+	private function normalizeMode()
+	{
+		return strtoupper((string) preg_replace('/[^A-Za-z]/', '', (string) $this->getMode()));
+	}
+
+	/**
+	 * @return ?int length of the bound variable of an output parameter.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getSize()
+	{
+		return $this->_size;
+	}
+
+	/**
+	 * @param int|string $value length of the bound variable of an output parameter.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function setSize($value)
+	{
+		$this->_size = ($value === null || $value === '') ? null : (int) $value;
+	}
+
+	/**
+	 * Sets the parameter mode. An `OUT` or `INOUT` parameter of a statement
+	 * receives its value from the database after the statement executes.
+	 * See {@see \Prado\Data\SqlMap\Statements\TOutputParameters}.
 	 * @param string $value the parameter mode: `IN`, `OUT`, or `INOUT`.
 	 * @since 2.0.0 (prado-sqlmap)
 	 */
@@ -275,6 +325,9 @@ class TParameterProperty extends \Prado\TComponent
 		}
 		if ($this->_mode === null) {
 			$exprops[] = "\0$cn\0_mode";
+		}
+		if ($this->_size === null) {
+			$exprops[] = "\0$cn\0_size";
 		}
 		if ($this->_numericScale === null) {
 			$exprops[] = "\0$cn\0_numericScale";

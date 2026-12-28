@@ -76,7 +76,8 @@ With `EnableCache="true"`, `TSqlMapConfig` stores the parsed `TSqlMapManager` in
 | Null parameter with a `type` | Bound the zero value of the type (`''`, `0`, `false`). | Binds NULL. | |
 | `<isEmpty>` | Not evaluated. | Null, `''`, `0`, and an empty array or `Countable` are empty. | |
 | `<typeAlias>` in a mapping file | Ignored. | Registered globally. An alias whose type contains a comma, an iBATIS.NET assembly-qualified name, is skipped. | |
-| `<procedure>` | Not loaded. | Loads as a `<statement>`. Output parameters are not read back. | |
+| `<procedure>` and parameter `mode` | Not loaded. `mode` had no effect. | Loads as a `<statement>`. `OUT` and `INOUT` parameters are written to the parameter object. | |
+| Repeated queries | Each call queried the database. | The gateway holds the results of select statements until a write statement, `commit()`, `rollback()`, or `clearCache()`. A repeated query returns the same objects. See [Session Cache](session.md#session-cache). | Call `clearCache()` after changing data outside the gateway, or set `localCacheScope` to `STATEMENT` for the 1.x behavior. |
 | `TSqlMapManager::VERSION` | `1.0.0` | `2.0.0`. A cached manager of 1.x is discarded and rebuilt. | None. |
 | Subclass overrides | | `TResultMap::createInstanceOfResult()`, `TSqlMapTypeHandlerRegistry::createInstanceOf()`, and `TMappedStatement::fillResultObjectProperty()` take an added optional argument. | Add the argument to an override. |
 

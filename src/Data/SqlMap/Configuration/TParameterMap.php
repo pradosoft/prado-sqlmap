@@ -201,6 +201,27 @@ class TParameterMap extends \Prado\TComponent
 
 
 	/**
+	 * Converts the value that the database returns for an output parameter.
+	 * The type handler of the parameter converts it with `getResult()`. Without
+	 * a handler, the `type` of the parameter converts it.
+	 * @param \Prado\Data\SqlMap\DataMapper\TSqlMapTypeHandlerRegistry $registry type handler registry
+	 * @param TParameterProperty $property output parameter.
+	 * @param mixed $value value from the database.
+	 * @return mixed converted value.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getOutputValue($registry, $property, $value)
+	{
+		if (($handler = $this->createTypeHandler($property, $registry)) !== null) {
+			return $handler->getResult($value);
+		}
+		if ($value !== null && ($type = $property->getType()) !== null) {
+			return $registry->convertToType($type, $value);
+		}
+		return $value;
+	}
+
+	/**
 	 * @param mixed $object object to obtain the property from.
 	 * @param TParameterProperty $property parameter property.
 	 * @throws TSqlMapException if property access is invalid.

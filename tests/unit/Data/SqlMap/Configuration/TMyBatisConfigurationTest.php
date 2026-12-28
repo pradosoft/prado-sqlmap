@@ -152,7 +152,7 @@ class TMyBatisConfigurationTest extends PHPUnit\Framework\TestCase
 		$this->assertTrue($manager->getSetting('useGeneratedKeys'));
 		$this->assertTrue($manager->getSetting('cacheEnabled'));
 		$this->assertFalse($manager->getSetting('useStatementNamespaces'));
-		$this->assertSame(['cacheEnabled', 'mapUnderscoreToCamelCase', 'autoMappingBehavior', 'useGeneratedKeys', 'useStatementNamespaces'], array_keys(TSqlMapManager::DEFAULT_SETTINGS));
+		$this->assertSame(['cacheEnabled', 'mapUnderscoreToCamelCase', 'autoMappingBehavior', 'useGeneratedKeys', 'useStatementNamespaces', 'localCacheScope'], array_keys(TSqlMapManager::DEFAULT_SETTINGS));
 	}
 
 	public function testUnknownSettingThrows()

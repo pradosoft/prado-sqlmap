@@ -14,7 +14,10 @@ use Prado\Collections\TList;
 use Prado\Collections\TMap;
 use Prado\Collections\TPagedList;
 use Prado\Data\SqlMap\DataMapper\TSqlMapExecutionException;
+use Prado\Data\SqlMap\Configuration\TSqlMapSelect;
 use Prado\Data\SqlMap\DataMapper\TSqlMapPagedList;
+use Prado\Data\SqlMap\Plugin\TSqlMapInvocation;
+use Prado\Data\SqlMap\Statements\TSqlMapBatchResult;
 use Prado\Prado;
 
 /**
@@ -36,9 +39,32 @@ use Prado\Prado;
 class TSqlMapGateway extends \Prado\TComponent
 {
 	/**
+	 * The value that {@see update} and {@see delete} return while a batch is
+	 * active, as in MyBatis.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public const BATCH_UPDATE_RETURN_VALUE = -2147482646;
+
+	/**
+	 * The most results that the session cache holds. The oldest result leaves first.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public const LOCAL_CACHE_SIZE = 1024;
+
+	/**
 	 * @var TSqlMapManager manager
 	 */
 	private $_manager;
+
+	/**
+	 * @var array results of select statements indexed by cache key.
+	 */
+	private $_localCache = [];
+
+	/**
+	 * @var ?array queued statement executions of the active batch, null without a batch.
+	 */
+	private $_batch;
 
 	public function __construct($manager)
 	{
@@ -76,8 +102,9 @@ class TSqlMapGateway extends \Prado\TComponent
 	 */
 	public function queryForObject($statementName, $parameter = null, $result = null)
 	{
-		$statement = $this->getSqlMapManager()->getMappedStatement($statementName);
-		return $statement->executeQueryForObject($this->getDbConnection(), $parameter, $result);
+		return $this->query('queryForObject', $statementName, $parameter, ['result' => $result], function ($statement, $parameter, $arguments) {
+			return $statement->executeQueryForObject($this->getDbConnection(), $parameter, $arguments['result']);
+		}, $result === null);
 	}
 
 	/**
@@ -97,8 +124,9 @@ class TSqlMapGateway extends \Prado\TComponent
 	 */
 	public function queryForList($statementName, $parameter = null, $result = null, $skip = -1, $max = -1)
 	{
-		$statement = $this->getSqlMapManager()->getMappedStatement($statementName);
-		return $statement->executeQueryForList($this->getDbConnection(), $parameter, $result, $skip, $max);
+		return $this->query('queryForList', $statementName, $parameter, ['result' => $result, 'skip' => $skip, 'max' => $max], function ($statement, $parameter, $arguments) {
+			return $statement->executeQueryForList($this->getDbConnection(), $parameter, $arguments['result'], $arguments['skip'], $arguments['max']);
+		}, $result === null);
 	}
 
 	/**
@@ -118,8 +146,9 @@ class TSqlMapGateway extends \Prado\TComponent
 	 */
 	public function queryWithRowDelegate($statementName, $delegate, $parameter = null, $result = null, $skip = -1, $max = -1)
 	{
-		$statement = $this->getSqlMapManager()->getMappedStatement($statementName);
-		return $statement->executeQueryForList($this->getDbConnection(), $parameter, $result, $skip, $max, $delegate);
+		return $this->query('queryWithRowDelegate', $statementName, $parameter, ['delegate' => $delegate, 'result' => $result, 'skip' => $skip, 'max' => $max], function ($statement, $parameter, $arguments) {
+			return $statement->executeQueryForList($this->getDbConnection(), $parameter, $arguments['result'], $arguments['skip'], $arguments['max'], $arguments['delegate']);
+		}, false);
 	}
 
 	/**
@@ -134,8 +163,9 @@ class TSqlMapGateway extends \Prado\TComponent
 	 */
 	public function queryForPagedList($statementName, $parameter = null, $pageSize = 10, $page = 0)
 	{
-		$statement = $this->getSqlMapManager()->getMappedStatement($statementName);
-		return new TSqlMapPagedList($statement, $parameter, $pageSize, null, $page);
+		return $this->query('queryForPagedList', $statementName, $parameter, ['pageSize' => $pageSize, 'page' => $page], function ($statement, $parameter, $arguments) {
+			return new TSqlMapPagedList($statement, $parameter, $arguments['pageSize'], null, $arguments['page']);
+		}, false);
 	}
 
 	/**
@@ -155,8 +185,9 @@ class TSqlMapGateway extends \Prado\TComponent
 	 */
 	public function queryForPagedListWithRowDelegate($statementName, $delegate, $parameter = null, $pageSize = 10, $page = 0)
 	{
-		$statement = $this->getSqlMapManager()->getMappedStatement($statementName);
-		return new TSqlMapPagedList($statement, $parameter, $pageSize, $delegate, $page);
+		return $this->query('queryForPagedListWithRowDelegate', $statementName, $parameter, ['delegate' => $delegate, 'pageSize' => $pageSize, 'page' => $page], function ($statement, $parameter, $arguments) {
+			return new TSqlMapPagedList($statement, $parameter, $arguments['pageSize'], $arguments['delegate'], $arguments['page']);
+		}, false);
 	}
 
 
@@ -176,8 +207,9 @@ class TSqlMapGateway extends \Prado\TComponent
 	 */
 	public function queryForMap($statementName, $parameter = null, $keyProperty = null, $valueProperty = null, $skip = -1, $max = -1)
 	{
-		$statement = $this->getSqlMapManager()->getMappedStatement($statementName);
-		return $statement->executeQueryForMap($this->getDbConnection(), $parameter, $keyProperty, $valueProperty, $skip, $max);
+		return $this->query('queryForMap', $statementName, $parameter, ['keyProperty' => $keyProperty, 'valueProperty' => $valueProperty, 'skip' => $skip, 'max' => $max], function ($statement, $parameter, $arguments) {
+			return $statement->executeQueryForMap($this->getDbConnection(), $parameter, $arguments['keyProperty'], $arguments['valueProperty'], $arguments['skip'], $arguments['max']);
+		});
 	}
 
 	/**
@@ -197,8 +229,9 @@ class TSqlMapGateway extends \Prado\TComponent
 	 */
 	public function queryForMapWithRowDelegate($statementName, $delegate, $parameter = null, $keyProperty = null, $valueProperty = null, $skip = -1, $max = -1)
 	{
-		$statement = $this->getSqlMapManager()->getMappedStatement($statementName);
-		return $statement->executeQueryForMap($this->getDbConnection(), $parameter, $keyProperty, $valueProperty, $skip, $max, $delegate);
+		return $this->query('queryForMapWithRowDelegate', $statementName, $parameter, ['delegate' => $delegate, 'keyProperty' => $keyProperty, 'valueProperty' => $valueProperty, 'skip' => $skip, 'max' => $max], function ($statement, $parameter, $arguments) {
+			return $statement->executeQueryForMap($this->getDbConnection(), $parameter, $arguments['keyProperty'], $arguments['valueProperty'], $arguments['skip'], $arguments['max'], $arguments['delegate']);
+		}, false);
 	}
 
 	/**
@@ -262,14 +295,14 @@ class TSqlMapGateway extends \Prado\TComponent
 	 */
 	public function selectCursor($statementName, $parameter = null, $offset = 0, $limit = -1)
 	{
-		$statement = $this->getSqlMapManager()->getMappedStatement($statementName);
-		$skip = $offset > 0 ? $offset : -1;
-		if (method_exists($statement, 'executeQueryForCursor')) {
-			return $statement->executeQueryForCursor($this->getDbConnection(), $parameter, $skip, $limit);
-		}
-		return (function () use ($statement, $parameter, $skip, $limit) {
-			yield from $statement->executeQueryForList($this->getDbConnection(), $parameter, null, $skip, $limit);
-		})();
+		return $this->query('selectCursor', $statementName, $parameter, ['skip' => $offset > 0 ? $offset : -1, 'max' => $limit], function ($statement, $parameter, $arguments) {
+			if (method_exists($statement, 'executeQueryForCursor')) {
+				return $statement->executeQueryForCursor($this->getDbConnection(), $parameter, $arguments['skip'], $arguments['max']);
+			}
+			return (function () use ($statement, $parameter, $arguments) {
+				yield from $statement->executeQueryForList($this->getDbConnection(), $parameter, null, $arguments['skip'], $arguments['max']);
+			})();
+		}, false);
 	}
 
 	/**
@@ -303,6 +336,10 @@ class TSqlMapGateway extends \Prado\TComponent
 	 */
 	public function commit()
 	{
+		if ($this->_batch !== null) {
+			$this->flushStatements();
+		}
+		$this->clearCache();
 		$transaction = $this->getDbConnection()->getCurrentTransaction();
 		if ($transaction !== null && $transaction->getActive()) {
 			$transaction->commit();
@@ -318,6 +355,10 @@ class TSqlMapGateway extends \Prado\TComponent
 	 */
 	public function rollback()
 	{
+		if ($this->_batch !== null) {
+			$this->_batch = [];
+		}
+		$this->clearCache();
 		$transaction = $this->getDbConnection()->getCurrentTransaction();
 		if ($transaction !== null && $transaction->getActive()) {
 			$transaction->rollback();
@@ -344,8 +385,14 @@ class TSqlMapGateway extends \Prado\TComponent
 	 */
 	public function insert($statementName, $parameter = null)
 	{
-		$statement = $this->getSqlMapManager()->getMappedStatement($statementName);
-		return $statement->executeInsert($this->getDbConnection(), $parameter);
+		return $this->invoke('insert', $statementName, $parameter, [], function ($statement, $parameter) {
+			$this->clearCache();
+			if ($this->_batch !== null) {
+				$this->_batch[] = [true, $statement, $parameter];
+				return null;
+			}
+			return $statement->executeInsert($this->getDbConnection(), $parameter);
+		});
 	}
 
 	/**
@@ -363,8 +410,14 @@ class TSqlMapGateway extends \Prado\TComponent
 	 */
 	public function update($statementName, $parameter = null)
 	{
-		$statement = $this->getSqlMapManager()->getMappedStatement($statementName);
-		return $statement->executeUpdate($this->getDbConnection(), $parameter);
+		return $this->invoke('update', $statementName, $parameter, [], function ($statement, $parameter) {
+			$this->clearCache();
+			if ($this->_batch !== null) {
+				$this->_batch[] = [false, $statement, $parameter];
+				return self::BATCH_UPDATE_RETURN_VALUE;
+			}
+			return $statement->executeUpdate($this->getDbConnection(), $parameter);
+		});
 	}
 
 	/**
@@ -383,7 +436,259 @@ class TSqlMapGateway extends \Prado\TComponent
 	 */
 	public function flushCaches()
 	{
+		$this->clearCache();
 		$this->getSqlMapManager()->flushCacheModels();
+	}
+
+	/**
+	 * Runs a statement method through the interceptors of the manager.
+	 * @param string $method gateway method name.
+	 * @param string $statementName statement name.
+	 * @param mixed $parameter parameter object.
+	 * @param array $arguments further arguments of the method, indexed by name.
+	 * @param callable $target the method body. It receives the mapped statement,
+	 * the parameter object, and the arguments.
+	 * @return mixed the result of the method.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected function invoke($method, $statementName, $parameter, array $arguments, callable $target)
+	{
+		$manager = $this->getSqlMapManager();
+		$statement = $manager->getMappedStatement($statementName);
+		$interceptors = $manager->getInterceptors();
+		if (!$interceptors) {
+			return $target($statement, $parameter, $arguments);
+		}
+		$invocation = new TSqlMapInvocation(
+			TSqlMapInvocation::EXECUTE,
+			$method,
+			$statement->getStatement(),
+			$statement,
+			$parameter,
+			$arguments,
+			$this->getDbConnection(),
+			$interceptors,
+			fn (TSqlMapInvocation $invocation) => $target($statement, $invocation->getParameter(), $invocation->getArguments())
+		);
+		return $invocation->proceed();
+	}
+
+	/**
+	 * Runs a query method: through the interceptors, after the queued
+	 * statements of an active batch, and through the session cache.
+	 * @param string $method gateway method name.
+	 * @param string $statementName statement name.
+	 * @param mixed $parameter parameter object.
+	 * @param array $arguments further arguments of the method, indexed by name.
+	 * @param callable $execute the query. It receives the mapped statement, the
+	 * parameter object, and the arguments.
+	 * @param bool $cacheable whether the session cache may hold the result.
+	 * @return mixed the query result.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected function query($method, $statementName, $parameter, array $arguments, callable $execute, $cacheable = true)
+	{
+		return $this->invoke($method, $statementName, $parameter, $arguments, function ($statement, $parameter, $arguments) use ($method, $execute, $cacheable) {
+			if ($this->_batch) {
+				$this->flushStatements();
+			}
+			$key = $cacheable ? $this->getLocalCacheKey($method, $statement, $parameter, $arguments) : null;
+			if ($key !== null && array_key_exists($key, $this->_localCache)) {
+				return $this->_localCache[$key];
+			}
+			$result = $execute($statement, $parameter, $arguments);
+			if ($key !== null) {
+				if (count($this->_localCache) >= self::LOCAL_CACHE_SIZE) {
+					array_shift($this->_localCache);
+				}
+				$this->_localCache[$key] = $result;
+			}
+			return $result;
+		});
+	}
+
+	/**
+	 * Returns the session cache key of a query.
+	 *
+	 * | Condition | Key |
+	 * |---|---|
+	 * | the `localCacheScope` setting is not `SESSION` | null |
+	 * | the statement is not a `<select>` | null |
+	 * | the select has `flushCache="true"` | null; the session cache is cleared |
+	 * | the parameter or an argument does not serialize | null |
+	 * | otherwise | a hash of the method, statement ID, parameter, and arguments |
+	 * @param string $method gateway method name.
+	 * @param \Prado\Data\SqlMap\Statements\IMappedStatement $statement mapped statement.
+	 * @param mixed $parameter parameter object.
+	 * @param array $arguments further arguments of the method.
+	 * @return ?string the cache key, null when the result is not cached.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected function getLocalCacheKey($method, $statement, $parameter, array $arguments)
+	{
+		if ($this->getSqlMapManager()->getSetting('localCacheScope') !== 'SESSION') {
+			return null;
+		}
+		$select = $statement->getStatement();
+		if (!$select instanceof TSqlMapSelect) {
+			return null;
+		}
+		if ($select->getFlushCache() === true) {
+			$this->clearCache();
+			return null;
+		}
+		try {
+			return md5(serialize([$method, $statement->getID(), $parameter, $arguments]));
+		} catch (\Throwable $e) {
+			return null;
+		}
+	}
+
+	/**
+	 * Clears the session cache.
+	 *
+	 * The session cache holds the results of the select statements that this
+	 * gateway executes, as the local cache of a MyBatis `SqlSession` does. A
+	 * query with the same method, statement, parameter, and arguments returns
+	 * the held result, with the same result objects. {@see insert}, {@see update},
+	 * {@see delete}, {@see commit}, {@see rollback}, and {@see flushCaches}
+	 * clear the cache. Call this method after data changes by other means, such
+	 * as a command of the connection or Active Record.
+	 *
+	 * The `localCacheScope` setting `STATEMENT` turns the session cache off.
+	 * Queries with a row delegate, a `$result` argument, a paged list, or a
+	 * cursor are not cached. The cache holds {@see LOCAL_CACHE_SIZE} results.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function clearCache()
+	{
+		$this->_localCache = [];
+	}
+
+	/**
+	 * Starts a batch. While a batch is active, {@see insert}, {@see update},
+	 * and {@see delete} queue the statement. `insert()` returns null, and
+	 * `update()` and `delete()` return {@see BATCH_UPDATE_RETURN_VALUE}.
+	 *
+	 * The queued statements execute, in order, at {@see flushStatements},
+	 * {@see executeBatch}, {@see commit}, and before a query of this gateway.
+	 * {@see rollback} discards them. Consecutive executions of one statement
+	 * with the same SQL text share one prepared PDO statement. The executions
+	 * of one flush run in the current transaction, or else in a transaction of
+	 * their own that rolls back when one of them fails.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function startBatch()
+	{
+		$this->_batch ??= [];
+	}
+
+	/**
+	 * @return bool whether a batch is active.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getIsBatchActive()
+	{
+		return $this->_batch !== null;
+	}
+
+	/**
+	 * Executes the queued statements of the active batch. The batch stays active.
+	 * @return TSqlMapBatchResult[] one result for each run of consecutive
+	 * executions of the same statement. Empty without queued statements.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function flushStatements()
+	{
+		if (!$this->_batch) {
+			return [];
+		}
+		$queue = $this->_batch;
+		$this->_batch = [];
+		$this->clearCache();
+		$connection = $this->getDbConnection();
+		$connection->setActive(true);
+		$current = $connection->getCurrentTransaction();
+		$transaction = ($current === null || !$current->getActive()) ? $connection->beginTransaction() : null;
+		$results = [];
+		$result = null;
+		$previous = null;
+		try {
+			foreach ($queue as [$isInsert, $statement, $parameter]) {
+				if ($statement !== $previous) {
+					$this->setReuseCommand($previous, false);
+					$this->setReuseCommand($statement, true);
+					$previous = $statement;
+					$results[] = $result = new TSqlMapBatchResult((string) $statement->getID());
+				}
+				if ($isInsert) {
+					$result->add($parameter, null, $statement->executeInsert($connection, $parameter));
+				} else {
+					$result->add($parameter, (int) $statement->executeUpdate($connection, $parameter));
+				}
+			}
+			if ($transaction !== null) {
+				$transaction->commit();
+			}
+		} catch (\Throwable $e) {
+			if ($transaction !== null && $transaction->getActive()) {
+				$transaction->rollback();
+			}
+			throw $e;
+		} finally {
+			$this->setReuseCommand($previous, false);
+		}
+		return $results;
+	}
+
+	/**
+	 * Executes the queued statements of the active batch and ends the batch.
+	 * @return int the number of rows that the update and delete statements affected.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function executeBatch()
+	{
+		try {
+			$count = 0;
+			foreach ($this->flushStatements() as $result) {
+				$count += $result->getUpdateCount();
+			}
+			return $count;
+		} finally {
+			$this->_batch = null;
+		}
+	}
+
+	/**
+	 * Turns command reuse of a mapped statement on or off.
+	 * @param ?\Prado\Data\SqlMap\Statements\IMappedStatement $statement mapped statement.
+	 * @param bool $value whether the statement reuses its command.
+	 */
+	private function setReuseCommand($statement, $value)
+	{
+		if ($statement !== null && method_exists($statement, 'getCommand')) {
+			$statement->getCommand()->setReuseCommand($value);
+		}
+	}
+
+	/**
+	 * The session cache and the batch queue are not serialized.
+	 * @param array $exprops by reference
+	 */
+	protected function _getZappableSleepProps(&$exprops)
+	{
+		parent::_getZappableSleepProps($exprops);
+		$exprops[] = "\0" . __CLASS__ . "\0_localCache";
+		$exprops[] = "\0" . __CLASS__ . "\0_batch";
+	}
+
+	/**
+	 * Restores the empty session cache after unserialization.
+	 */
+	public function __wakeup()
+	{
+		$this->_localCache ??= [];
+		parent::__wakeup();
 	}
 
 	/**

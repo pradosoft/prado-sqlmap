@@ -6,6 +6,7 @@
 	  <directory suffix="Test.php">./tests/unit/Data/SqlMap/Configuration</directory>
 	  <directory suffix="Test.php">./tests/unit/Data/SqlMap/DataMapper</directory>
 	  <directory suffix="Test.php">./tests/unit/Data/SqlMap/Mapper</directory>
+	  <directory suffix="Test.php">./tests/unit/Data/SqlMap/Plugin</directory>
 	  <directory suffix="Test.php">./tests/unit/Data/SqlMap/Scripting</directory>
 	  <directory suffix="Test.php">./tests/unit/Data/SqlMap/Statements</directory>
 	  <file>./tests/unit/Data/SqlMap/SqlMapCacheTest.php</file>

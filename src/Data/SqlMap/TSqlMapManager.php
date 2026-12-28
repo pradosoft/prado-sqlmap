@@ -66,6 +66,7 @@ class TSqlMapManager extends \Prado\TComponent
 
 	private $_connection;
 	private $_gateway;
+	private $_interceptors = [];
 	private $_cacheDependencies;
 	/**
 	 * @var ?string package version that built this manager. Null for a manager
@@ -94,6 +95,7 @@ class TSqlMapManager extends \Prado\TComponent
 		'autoMappingBehavior' => 'PARTIAL',
 		'useGeneratedKeys' => false,
 		'useStatementNamespaces' => false,
+		'localCacheScope' => 'SESSION',
 	];
 
 	/**
@@ -232,6 +234,7 @@ class TSqlMapManager extends \Prado\TComponent
 	 * | `autoMappingBehavior` | `NONE`, `PARTIAL`, `FULL` | `PARTIAL` | which result maps map columns without a `<result>`: none, those without nested result maps, or all |
 	 * | `useGeneratedKeys` | boolean | false | every insert statement returns the last insert ID |
 	 * | `useStatementNamespaces` | boolean | false | a `<sqlMap namespace="">` root qualifies the IDs it defines, as a `<mapper namespace="">` root does |
+	 * | `localCacheScope` | `SESSION`, `STATEMENT` | `SESSION` | `SESSION`: the gateway keeps the results of select statements until a statement changes data; `STATEMENT`: it keeps none |
 	 *
 	 * @param string $name setting name.
 	 * @param mixed $value setting value.
@@ -429,8 +432,25 @@ class TSqlMapManager extends \Prado\TComponent
 	}
 
 	/**
-	 * Configures the current TSqlMapManager using the given xml configuration file
-	 * defined in {@see ConfigFile setConfigFile()}.
+	 * Adds an interceptor to the end of the interceptor chain.
+	 * @param \Prado\Data\SqlMap\Plugin\ISqlMapInterceptor $interceptor interceptor.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function addInterceptor(\Prado\Data\SqlMap\Plugin\ISqlMapInterceptor $interceptor)
+	{
+		$this->_interceptors[] = $interceptor;
+	}
+
+	/**
+	 * @return \Prado\Data\SqlMap\Plugin\ISqlMapInterceptor[] the interceptor chain, in registration order.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	public function getInterceptors()
+	{
+		return $this->_interceptors;
+	}
+
+	/**
 	 * @return TSqlMapGateway create and configure a new TSqlMapGateway.
 	 */
 	protected function createSqlMapGateway()

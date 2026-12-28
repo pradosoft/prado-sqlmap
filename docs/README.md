@@ -11,6 +11,7 @@ SqlMap is a data-mapper layer that maps SQL statements defined in XML files to P
 | [Migration](migration.md) | Moving from the framework-bundled SqlMap to this package, and from 1.x to 2.0 |
 | [MyBatis 3 Compatibility](mybatis.md) | The MyBatis 3 file formats, elements, settings, and API that 2.0 reads, and the differences from MyBatis |
 | [Mapper Interfaces](mappers.md) | PHP interfaces whose methods execute mapped statements; statement attributes |
+| [Session Cache, Batches, and Plugins](session.md) | The session cache of the gateway, batched statements, and interceptors |
 | [Prado Integration](integration.md) | Registering `TSqlMapConfig` as a PRADO application module, connection configuration, and caching the parsed manager |
 | [Quick Start](quickstart.md) | Minimal working example: config file, mapping file, and PHP calls |
 | [Configuration](configuration/README.md) | `sqlMapConfig` root file reference — properties, type aliases, type handlers, transaction manager, data source, and `sqlMaps` includes |
@@ -50,7 +51,7 @@ SqlMap is a data-mapper layer that maps SQL statements defined in XML files to P
 | `update` | `sqlMap` | Mapped `UPDATE` statement; returns affected-row count | [update](statements/update.md) |
 | `delete` | `sqlMap` | Mapped `DELETE` statement; returns affected-row count | [delete](statements/delete.md) |
 | `statement` | `sqlMap` | Generic mapped statement for any SQL that does not fit a specific DML tag | [Statements](statements/README.md) |
-| `procedure` | `sqlMap` | Mapped stored-procedure call. Loads as a `statement`; every parameter binds as an input. | [Statements](statements/README.md#procedure) |
+| `procedure` | `sqlMap` | Mapped stored-procedure call. Loads as a `statement`; `OUT` and `INOUT` parameters are written to the parameter object. | [Statements](statements/README.md#procedure) |
 | `dynamic` | statement body | Wraps conditional child elements; strips its own `prepend` when all children are empty | [dynamic](dynamic-sql/dynamic.md) |
 | `isParameterPresent` | `dynamic`, statement body | Includes content when the parameter object is not `null` | [Conditional tags](dynamic-sql/conditionals.md) |
 | `isNotParameterPresent` | `dynamic`, statement body | Includes content when the parameter object is `null` | [Conditional tags](dynamic-sql/conditionals.md) |

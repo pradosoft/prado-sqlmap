@@ -35,7 +35,7 @@ All statement elements share a common set of attributes, and all are defined ins
 | [`update`](update.md) | `update` | Modifies rows; returns affected-row count. |
 | [`delete`](delete.md) | `delete` | Removes rows; returns affected-row count. |
 | [`statement`](#statement) | `queryForObject`, `queryForList`, `insert`, `update`, `delete` | Generic; use when the DML type is variable or unknown at mapping time. |
-| [`procedure`](#procedure) | same as `statement` | Calls a stored procedure. Every parameter is an input. |
+| [`procedure`](#procedure) | same as `statement` | Calls a stored procedure. `OUT` and `INOUT` parameters are written to the parameter object. |
 
 ---
 
@@ -93,12 +93,12 @@ The `<statement>` element holds any SQL. It takes the [common attributes](#commo
 
 ## procedure
 
-The `<procedure>` element calls a stored procedure. It loads as a [`<statement>`](#statement). Its SQL is the call syntax of the database. Every parameter binds as an input. The `direction` attribute of a [`<parameter>`](../mappings/parameterMap.md) is stored and has no effect. Output parameter values are not read back.
+The `<procedure>` element calls a stored procedure. It loads as a [`<statement>`](#statement). Its SQL is the call syntax of the database. A parameter with `mode` (or `direction`) `OUT` or `INOUT` receives its value from the database after the call. See [mode](../mappings/parameterMap.md#mode--parameter-direction).
 
 ```xml
 <parameterMap id="swapEmailsParam" class="object">
-    <parameter property="email1" column="email1"/>
-    <parameter property="email2" column="email2"/>
+    <parameter property="email1" column="email1" mode="INOUT"/>
+    <parameter property="email2" column="email2" mode="INOUT"/>
 </parameterMap>
 
 <procedure id="swapAccountEmails"
@@ -113,7 +113,7 @@ Call through the gateway with any method appropriate to the procedure's return b
 
 Statements accept the MyBatis 3 attributes `parameterType`, `resultType`, `databaseId`, `useCache`, `flushCache`, `useGeneratedKeys`, `keyProperty`, and `keyColumn`. See [Statement Attributes](../mybatis.md#statement-attributes).
 
-`TSqlMapGateway` adds `selectOne()`, `selectList()`, `selectMap()`, `selectCursor()`, `getMapper()`, `beginTransaction()`, `commit()`, and `rollback()`. See [API](../mybatis.md#api) and [Mapper Interfaces](../mappers.md).
+`TSqlMapGateway` adds `selectOne()`, `selectList()`, `selectMap()`, `selectCursor()`, `getMapper()`, `beginTransaction()`, `commit()`, `rollback()`, `clearCache()`, `startBatch()`, `flushStatements()`, and `executeBatch()`. See [API](../mybatis.md#api), [Mapper Interfaces](../mappers.md), and [Session Cache, Batches, and Plugins](../session.md).
 
 A statement name is its ID, or `Namespace.id` for a statement of a `<mapper namespace="">` file. See [Namespaces](../mybatis.md#namespaces).
 
