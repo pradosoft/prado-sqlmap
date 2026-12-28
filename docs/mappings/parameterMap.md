@@ -104,7 +104,8 @@ The PDO driver determines how SqlMap reads the values:
 
 | Driver | Method | Notes |
 |---|---|---|
-| `sqlsrv`, `oci`, `ibm`, `odbc` | The parameter binds with `PDO::PARAM_INPUT_OUTPUT`. | The `size` attribute is the length of the bound variable. The default is 4000. The [`dbType`](#dbtype--pdo-type-of-the-binding) sets the PDO type. Without a PDO type the parameter binds as a string. |
+| `sqlsrv`, `ibm`, `odbc` | The parameter binds with `PDO::PARAM_INPUT_OUTPUT`. | The `size` attribute is the length of the bound variable. The default is 4000. The [`dbType`](#dbtype--pdo-type-of-the-binding) sets the PDO type. Without a PDO type the parameter binds as a string. |
+| `oci` | Not supported. The statement throws `TSqlMapExecutionException`. | The Oracle command of PRADO writes parameter values into the SQL text and binds no variable. |
 | `mysql` | A session variable `@sqlmap_out_N` replaces the placeholder. SqlMap sets it before the call for `INOUT` and selects it after the call. | |
 | `pgsql`, `firebird`, and others | The first row that the statement returns holds the values. | A column matches a parameter by the `column` attribute, or else by the property name, in any letter case. When no column matches, the columns match the output parameters by position. |
 

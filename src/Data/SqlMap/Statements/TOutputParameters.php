@@ -27,9 +27,13 @@ use Prado\Data\SqlMap\DataMapper\TSqlMapTypeHandlerRegistry;
  *
  * | Strategy | Drivers | Source of the output values |
  * |---|---|---|
- * | {@see BIND} | `sqlsrv`, `oci`, `ibm`, `odbc` | variables bound with `PDO::PARAM_INPUT_OUTPUT` |
+ * | {@see BIND} | `sqlsrv`, `ibm`, `odbc` | variables bound with `PDO::PARAM_INPUT_OUTPUT` |
  * | {@see VARIABLE} | `mysql` | session variables that replace the placeholders, read with a `SELECT` |
  * | {@see ROW} | every other driver | the first row that the statement returns |
+ *
+ * The `oci` driver has no output parameters. The Oracle command of PRADO
+ * writes parameter values into the SQL text and binds no variable.
+ * {@see TPreparedCommand} throws `sqlmap_output_parameter_unsupported`.
  *
  * With {@see ROW}, a column matches an output parameter by the `column`
  * attribute of the parameter, or else by the last segment of its property

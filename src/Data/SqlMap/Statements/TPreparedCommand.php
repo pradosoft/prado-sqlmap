@@ -37,6 +37,7 @@ class TPreparedCommand
 	/**
 	 * Returns the output parameters of the command that {@see create} built
 	 * last, and releases them.
+	 * @throws TSqlMapExecutionException if the statement has an output parameter and the driver is `oci`.
 	 * @return ?TOutputParameters output parameters, null when the statement has none.
 	 * @since 2.0.0 (prado-sqlmap)
 	 */
@@ -88,6 +89,10 @@ class TPreparedCommand
 		for ($i = 0, $k = $properties->getCount(); $i < $k; $i++) {
 			$property = $parameterMap->getProperty($i);
 			if ($property->getIsOutput()) {
+				if (strtolower((string) $connection->getDriverName()) === 'oci') {
+					// TOracleDbCommand writes parameter values into the SQL text and binds no variable.
+					throw new TSqlMapExecutionException('sqlmap_output_parameter_unsupported', $statement->getID(), 'oci');
+				}
 				$outputs ??= new TOutputParameters(TOutputParameters::getDriverStrategy($connection->getDriverName()), $parameterMap);
 				$outputs->add($i, $property);
 			}
@@ -215,6 +220,10 @@ class TPreparedCommand
 				}
 				$dbType = (string) $property->getDbType();
 				if ($isOutput) {
+					if ($value === null && $driverName === 'ibm' && !$property->getIsInput()) {
+						// pdo_ibm needs a string variable for an output parameter.
+						$value = '';
+					}
 					$outputs->add($i, $property, $value);
 					if ($outputs->getStrategy() === TOutputParameters::VARIABLE) {
 						// The placeholder is a session variable.

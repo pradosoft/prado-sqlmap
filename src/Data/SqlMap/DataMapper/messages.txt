@@ -72,6 +72,7 @@ sqlmap_use_set_to_store_cache			= Use set() to store items in the SQLMap cache; 
 sqlmap_limit_offset_unsupported			= Command builder ''{0}'' cannot apply a limit or offset; SqlMap needs an SQL command builder.
 
 # TSqlMapManager.php (2.0)
+sqlmap_output_parameter_unsupported		= The statement ''{0}'' has an OUT or INOUT parameter, which the ''{1}'' driver does not support.
 sqlmap_ambiguous_name					= The name ''{0}'' is ambiguous: it matches ''{1}'' and ''{2}''. Use the name with its namespace.
 sqlmap_unknown_setting					= Unknown SQLMap setting ''{0}''.
 
