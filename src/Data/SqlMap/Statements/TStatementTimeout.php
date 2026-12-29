@@ -24,12 +24,16 @@ namespace Prado\Data\SqlMap\Statements;
  * |---|---|
  * | `pgsql` | `SET statement_timeout`, in milliseconds |
  * | `mysql` (MySQL) | `SET SESSION max_execution_time`, in milliseconds; MySQL applies it to `SELECT` statements |
- * | `mysql` (MariaDB) | `SET SESSION max_statement_time`, in seconds |
+ * | `mysql` (MariaDB) | `SET SESSION max_statement_time`, in seconds; MariaDB applies it to every statement |
  * | `sqlsrv` | the `PDO::SQLSRV_ATTR_QUERY_TIMEOUT` attribute of the statement |
  * | other drivers | none |
  *
+ * A server version text that contains `MariaDB` selects the MariaDB limit.
+ *
  * The database ends a command that exceeds the limit with an error, which
  * {@see \Prado\Data\TDbCommand} throws as a {@see \Prado\Exceptions\TDbException}.
+ * MySQL and MariaDB end a `SLEEP()` of a query without a table at the limit.
+ * `SLEEP()` returns 1 and the query reports no error.
  *
  * @author Brad Anderson <belisoful@icloud.com>
  * @since 2.0.0 (prado-sqlmap)

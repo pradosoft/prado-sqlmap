@@ -9,7 +9,11 @@ class MySQLBaseTestConfig extends BaseTestConfig
 		$this->_sqlmapConfigFile = SQLMAP_TESTS . '/maps/MySql/sqlmap.xml';
 		$this->_scriptDir = SQLMAP_TESTS . '/scripts/mysql/';
 		$this->_features = ['insert_id'];
-		$dsn = 'mysql:host=localhost;dbname=prado_unitest;port=3306';
+		// MYSQL_HOST and MYSQL_PORT select a server other than the local socket,
+		// such as a MariaDB container at 127.0.0.1.
+		$host = getenv('MYSQL_HOST') ?: 'localhost';
+		$port = getenv('MYSQL_PORT') ?: '3306';
+		$dsn = 'mysql:host=' . $host . ';dbname=prado_unitest;port=' . $port;
 		$this->_connection = new TDbConnection($dsn, 'prado_unitest', 'prado_unitest');
 	}
 }

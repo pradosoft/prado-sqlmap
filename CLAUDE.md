@@ -198,6 +198,7 @@ The phpunit bootstrap (`tests/test_tools/phpunit_bootstrap.php`) loads `PradoUni
 - **`unit` suite** — pure unit tests only (no database). Covers `Configuration/`, `DataMapper/`, and `Statements/` subdirectories plus `SqlMapSleepTest.php`. The abstract `BaseCase`-extending classes in the root `SqlMap/` directory are excluded automatically because they are `abstract`.
 - **`db-sqlite`, `db-mysql`, `db-pgsql`, `db-firebird`** — run in the main CI job together with the unit suite.
 - **`db-sqlsrv`, `db-oracle`, `db-ibm`** — dedicated separate CI jobs.
+- **`db-mysql` on MariaDB** — a dedicated CI job (`db-mariadb`) runs the `db-mysql` suite against a MariaDB container with `MYSQL_HOST=127.0.0.1`.
 
 ### Adding a New DB-Dependent Test
 

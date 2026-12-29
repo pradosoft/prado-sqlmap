@@ -246,9 +246,14 @@ class TPreparedCommand
 				}
 				$position++;
 				$pdoType = $property->getPdoType($value);
+				if ($pdoType === \PDO::PARAM_LOB && $driverName === 'sqlsrv' && $this->bindSqlSrvBinary($command, $position, $value)) {
+					continue;
+				}
 				if ($pdoType === \PDO::PARAM_LOB && is_string($value) && in_array($driverName, ['oci', 'sqlsrv'], true)) {
-					// pdo_oci binds a LOB parameter as a LOB locator and pdo_sqlsrv
-					// re-encodes its value; a string binds without a type.
+					// pdo_oci binds a LOB parameter as a LOB locator, and the Oracle command
+					// of PRADO writes each value into the SQL text as a quoted literal.
+					// pdo_sqlsrv sends a LOB string in the connection encoding. The string
+					// binds without a type, as character data.
 					$pdoType = false;
 				}
 				if ($pdoType === \PDO::PARAM_LOB && is_string($value) && $driverName === 'ibm') {
@@ -266,5 +271,48 @@ class TPreparedCommand
 				}
 			}
 		}
+	}
+
+	/**
+	 * Binds a binary parameter value on pdo_sqlsrv with `PDO::SQLSRV_ENCODING_BINARY`.
+	 * The driver then sends the bytes unchanged as `varbinary`.
+	 *
+	 * | Value | Result |
+	 * |---|---|
+	 * | a stream | binds as binary |
+	 * | a string that is not valid UTF-8, on a connection whose encoding is not `PDO::SQLSRV_ENCODING_SYSTEM` | binds as binary |
+	 * | any other | is not bound |
+	 *
+	 * pdo_sqlsrv rejects a character string that is not valid UTF-8 on a UTF-8
+	 * connection, so no character binding changes. A string that is valid UTF-8
+	 * stays character data, which a `varchar` or `nvarchar` column stores as text.
+	 * @param \Prado\Data\TDbCommand $command command.
+	 * @param int $position one-based position of the parameter.
+	 * @param mixed $value the value to bind.
+	 * @return bool whether the method bound the value.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected function bindSqlSrvBinary($command, $position, $value)
+	{
+		if (is_string($value)) {
+			if (preg_match('//u', $value) === 1) {
+				return false;
+			}
+			$system = defined('PDO::SQLSRV_ENCODING_SYSTEM') ? constant('PDO::SQLSRV_ENCODING_SYSTEM') : 3;
+			try {
+				$attribute = defined('PDO::SQLSRV_ATTR_ENCODING') ? constant('PDO::SQLSRV_ATTR_ENCODING') : 1000;
+				if ($command->getConnection()->getPdoInstance()->getAttribute($attribute) === $system) {
+					return false;
+				}
+			} catch (\Throwable $e) {
+				// The connection does not report its encoding. The default is UTF-8.
+			}
+		} elseif (!is_resource($value) || get_resource_type($value) !== 'stream') {
+			return false;
+		}
+		$binary = defined('PDO::SQLSRV_ENCODING_BINARY') ? constant('PDO::SQLSRV_ENCODING_BINARY') : 2;
+		$command->prepare();
+		$command->getPdoStatement()->bindParam($position, $value, \PDO::PARAM_LOB, 0, $binary);
+		return true;
 	}
 }

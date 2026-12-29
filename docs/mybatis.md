@@ -82,11 +82,18 @@ The `timeout` attribute of a statement is its execution time limit in seconds. T
 |---|---|
 | `pgsql` | `SET statement_timeout` |
 | `mysql` on MySQL | `SET SESSION max_execution_time`. MySQL applies it to `SELECT` statements. |
-| `mysql` on MariaDB | `SET SESSION max_statement_time` |
+| `mysql` on MariaDB | `SET SESSION max_statement_time`. MariaDB applies it to every statement. |
 | `sqlsrv` | the query timeout attribute of the statement |
 | other drivers | none |
 
-The database ends a statement that exceeds the limit, and the command throws `TDbException`. SqlMap restores the default limit of the session after the statement. The limit is verified on PostgreSQL.
+The database ends a statement that exceeds the limit, and the command throws `TDbException`. SqlMap restores the default limit of the session after the statement. The limit is verified on PostgreSQL and MySQL.
+
+SqlMap reads the server version of a `mysql` connection. A version text that contains `MariaDB` selects `max_statement_time`.
+
+| Server | Error number | `SELECT SLEEP(n)` without a table |
+|---|---|---|
+| MySQL | 3024 | `SLEEP()` ends at the limit and returns 1. The statement reports no error. |
+| MariaDB | 1969 | `SLEEP()` ends at the limit and returns 1. The statement reports no error. |
 
 ## Namespaces
 

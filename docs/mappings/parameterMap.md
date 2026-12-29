@@ -109,6 +109,26 @@ The PDO driver determines how SqlMap reads the values:
 | `mysql` | A session variable `@sqlmap_out_N` replaces the placeholder. SqlMap sets it before the call for `INOUT` and selects it after the call. | |
 | `pgsql`, `firebird`, and others | The first row that the statement returns holds the values. | A column matches a parameter by the `column` attribute, or else by the property name, in any letter case. When no column matches, the columns match the output parameters by position. |
 
+Firebird declares the output values of a procedure in `RETURNS`, and `EXECUTE PROCEDURE` returns them as one row. The argument list of the call holds input parameters only:
+
+| Mapping | Firebird procedure |
+|---|---|
+| `INOUT` parameter | An input argument, and a `RETURNS` column for the value. |
+| `OUT` parameter | An input argument that the procedure ignores, and a `RETURNS` column for the value. The placeholder binds `NULL`. |
+
+```sql
+CREATE OR ALTER PROCEDURE sp_calc_tax (p_subtotal NUMERIC(18,2), p_region VARCHAR(8), p_unused NUMERIC(18,2))
+RETURNS (tax NUMERIC(18,2)) AS BEGIN tax = p_subtotal * 0.07; END
+```
+
+```xml
+<procedure id="calculateTax" parameterMap="CalcTaxMap">
+    EXECUTE PROCEDURE sp_calc_tax(?, ?, ?)
+</procedure>
+```
+
+Firebird returns the unquoted name `tax` as `TAX`, which matches the property `tax`. A `<select>` over `SELECT tax FROM sp_calc_tax(?, ?)` with a result map reads the same values without the unused argument.
+
 The output parameter support is verified on PostgreSQL and MySQL. The `PDO::PARAM_INPUT_OUTPUT` binding follows the PDO documentation of each driver.
 
 A procedure also returns values through a result set. `queryForObject()` and `queryForList()` map it as for a select statement.
@@ -125,7 +145,7 @@ A procedure also returns values through a result set. `queryForObject()` and `qu
 | `TINYINT`, `SMALLINT`, `INTEGER`, `INT`, `BIGINT`, `INT16`, `INT32`, `INT64` | an integer or an integer string | `PDO::PARAM_INT` |
 | `BOOLEAN`, `BOOL`, `BIT` | a boolean | `PDO::PARAM_BOOL` |
 | `CHAR`, `VARCHAR`, `LONGVARCHAR`, `NCHAR`, `NVARCHAR`, `CLOB`, `NCLOB`, `TEXT`, `STRING` | a scalar other than a boolean | `PDO::PARAM_STR` |
-| `BINARY`, `VARBINARY`, `LONGVARBINARY`, `BLOB` | a string or a stream | `PDO::PARAM_LOB`. On Oracle and SQL Server a string binds without a type. |
+| `BINARY`, `VARBINARY`, `LONGVARBINARY`, `BLOB` | a string or a stream | `PDO::PARAM_LOB`. Oracle and SQL Server differ, see [Binary values](#binary-values-on-oracle-and-sql-server). |
 | one of the names above | any other value | No PDO type. |
 | any other name, such as `DECIMAL`, `NUMERIC`, `DATE`, or `TIMESTAMP` | any | No PDO type. |
 
@@ -137,6 +157,59 @@ Names match in any letter case. A value without a PDO type binds with the defaul
 ```
 
 A `dbType` also selects among several [type handlers](../configuration/typeHandler.md#several-handlers-for-one-type) registered for the `type` of the parameter.
+
+### Binary Values on Oracle and SQL Server
+
+A binary `dbType` (a binary name or `PDO::PARAM_LOB`) binds as follows on these two drivers:
+
+| Driver | PHP value | Binding |
+|---|---|---|
+| `sqlsrv` | a stream | `PDO::PARAM_LOB` with `PDO::SQLSRV_ENCODING_BINARY`. The column receives the bytes of the stream. |
+| `sqlsrv` | a string that is not valid UTF-8 | `PDO::PARAM_LOB` with `PDO::SQLSRV_ENCODING_BINARY`. The column receives the bytes of the string. |
+| `sqlsrv` | a string that is valid UTF-8 | No PDO type. The string is character data, as in 1.x. |
+| `oci` | a string | No PDO type. The string is character data. |
+
+**SQL Server.** `pdo_sqlsrv` sends a parameter as `varbinary` only with the binary encoding. A string of bytes that is not valid UTF-8 has no character form on a UTF-8 connection, so it binds as binary. A string that is valid UTF-8 keeps the 1.x binding, because a mapping may bind text to a `varchar` or `nvarchar` column through a binary `dbType`. SQL Server does not convert character data to `varbinary` implicitly. A mapping that stores arbitrary bytes passes a stream, which always binds as binary:
+
+```php
+$stream = fopen('php://memory', 'w+b');
+fwrite($stream, $bytes);
+rewind($stream);
+$sqlmap->insert('InsertPicture', ['id' => 1, 'picture' => $stream]);
+```
+
+A connection whose `PDO::SQLSRV_ATTR_ENCODING` is `PDO::SQLSRV_ENCODING_SYSTEM` binds every string as character data.
+
+**Oracle.** The Oracle command of PRADO writes each parameter value into the SQL text as a quoted literal and binds no variable. The PDO type has no effect and raw bytes do not survive inside the literal. A mapping sends binary data as hexadecimal digits. `HEXTORAW()` converts them, and a `RAW` or `BLOB` column also converts a string of hexadecimal digits implicitly. A type handler encodes the bytes:
+
+```php
+class HexBinaryHandler extends TSqlMapTypeHandler
+{
+    public function getParameter($object)
+    {
+        return $object === null ? null : bin2hex($object);
+    }
+
+    public function getResult($string)
+    {
+        return $string;
+    }
+
+    public function createNewInstance($row = null)
+    {
+        return null;
+    }
+}
+```
+
+```xml
+<insert id="InsertPicture">
+    INSERT INTO pictures (id, picture)
+    VALUES (#{id}, HEXTORAW(#{picture,jdbcType=BLOB,typeHandler=HexBinaryHandler}))
+</insert>
+```
+
+An Oracle string literal holds 4000 bytes, or 32767 bytes with `MAX_STRING_SIZE=EXTENDED`. A value bound this way is limited to 2000 bytes, or 16383 bytes.
 
 ## nullValue — Mapping PHP Sentinels to SQL NULL
 

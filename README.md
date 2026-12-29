@@ -825,6 +825,12 @@ vendor/bin/phpunit --testsuite db-oracle
 vendor/bin/phpunit --testsuite db-ibm
 ```
 
+The `db-mysql` suite connects to the `prado_unitest` database of `localhost` on port 3306. The environment variables `MYSQL_HOST` and `MYSQL_PORT` select another server. CI runs the suite on MySQL and on MariaDB:
+
+```bash
+MYSQL_HOST=127.0.0.1 vendor/bin/phpunit --testsuite db-mysql
+```
+
 ### Filtering to one test class or method
 
 ```bash
