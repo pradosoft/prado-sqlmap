@@ -165,6 +165,8 @@ class TSqlMapXmlMappingConfiguration extends TSqlMapXmlConfigBuilder
 				->add(new TFileCacheDependency($filename));
 		}
 
+		$inlineMappers = $this->detachInlineMappers($document);
+
 		$this->_namespace = $this->detectNamespace($document);
 
 		foreach ($document->xpath('//typeAlias') as $node) {
@@ -222,6 +224,34 @@ class TSqlMapXmlMappingConfiguration extends TSqlMapXmlConfigBuilder
 		}
 
 		$this->registerCacheTriggers();
+
+		foreach ($inlineMappers as $mapper) {
+			$mapping = new self($this->_xmlConfig);
+			$mapping->setConfigFile($this->_configFile);
+			$mapping->configureDocument($mapper);
+		}
+	}
+
+	/**
+	 * Removes each `<mapper namespace="">` element with content from the
+	 * `<mappers>` element of a document. Each removed element is a mapping
+	 * document of its own, whose namespace qualifies the IDs it defines.
+	 * @param \SimpleXmlElement $document mapping document.
+	 * @return \SimpleXmlElement[] the removed mappers, each as a document.
+	 * @since 2.0.0 (prado-sqlmap)
+	 */
+	protected function detachInlineMappers($document)
+	{
+		$mappers = [];
+		foreach ($document->xpath('//mappers/mapper[@namespace]') as $node) {
+			if ($node->count() === 0) {
+				continue;
+			}
+			$mappers[] = simplexml_load_string($node->asXML());
+			$element = dom_import_simplexml($node);
+			$element->parentNode->removeChild($element);
+		}
+		return $mappers;
 	}
 
 	/**

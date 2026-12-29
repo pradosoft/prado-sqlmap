@@ -188,6 +188,23 @@ class TMyBatisPackageTest extends PHPUnit\Framework\TestCase
 		$this->assertSame(7, count(array_keys(TMyBatisPackageTestCounter::$prepared, 'N.user')));
 	}
 
+	public function testInlineMapperQualifiesItsStatementsWithItsNamespace()
+	{
+		$manager = $this->createManager(
+			'<configuration><mappers>'
+			. '<mapper namespace="A"><select id="count" resultType="int">SELECT COUNT(*) FROM users</select></mapper>'
+			. '<mapper namespace="B"><select id="count" resultType="int">SELECT 5</select></mapper>'
+			. '</mappers>'
+			. '<select id="root" resultType="int">SELECT 9</select>'
+			. '</configuration>'
+		);
+		$gateway = $manager->getSqlMapGateway();
+		$this->assertSame(2, $gateway->queryForObject('A.count'));
+		$this->assertSame(5, $gateway->queryForObject('B.count'));
+		$this->assertSame(9, $gateway->queryForObject('root'));
+		$this->assertFalse($manager->getMappedStatements()->contains('count'));
+	}
+
 	public function testMapperUrl()
 	{
 		$mapper = tempnam(sys_get_temp_dir(), 'sqlmap mapper') . '.xml';

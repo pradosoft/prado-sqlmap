@@ -180,7 +180,7 @@ SqlMap iterates the result set, grouping by `Id`. For each unique `Account_Id` v
 
 ## Lazy loading
 
-The `select` attribute on a `<result>` element names another mapped statement. SqlMap executes that statement — passing the value of `column` as the parameter — and assigns the result to the property. Setting `lazyLoad="true"` defers that execution until the property is first accessed. `fetchType="lazy"` is the same setting.
+The `select` attribute on a `<result>` element names another mapped statement. SqlMap executes that statement with the value of `column` as the parameter and assigns the result to the property. Setting `lazyLoad="true"` defers that execution until the property is first accessed. `fetchType="lazy"` is the same setting.
 
 ```xml
 <resultMap id="order-with-lines-result" class="Order" extends="lite-order-result">

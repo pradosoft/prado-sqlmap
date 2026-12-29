@@ -158,7 +158,7 @@ Without `removeFirstPrepend="false"` the first contributing child omits its comm
 
 ## Full Query-by-Example
 
-A `SELECT` statement where four optional filter fields are sourced from a parameter object. Any combination of fields — including none — produces valid SQL.
+A `SELECT` statement where four optional filter fields are sourced from a parameter object. Any combination of fields, including none, produces valid SQL.
 
 Parameter class:
 

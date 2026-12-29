@@ -16,7 +16,7 @@ Use this form when the list is a property of the parameter object.
 </iterate>
 ```
 
-`property` names the list property on the parameter object. Inside the body, reference each element as `#propertyName[]#` — the `[]` suffix tells the engine to substitute the current iteration element rather than the property itself.
+`property` names the list property on the parameter object. Inside the body, reference each element as `#propertyName[]#`. The `[]` suffix selects the current element of the iteration.
 
 ### Parameter-list form
 
@@ -163,7 +163,7 @@ Without the guard, a `null` or empty `TagIds` produces `WHERE tag_id IN`, which 
 - **Guard requirement** — if the list can be `null` or empty, wrap the fragment that holds `<iterate>` in `<isNotEmpty>`.
 - **Non-list value** — a value that is not `null`, an array, or a `Traversable` throws `TSqlMapExecutionException`.
 - **PDO binding** — each element is bound as a separate positional PDO parameter. Values are never interpolated into the SQL string, so SQL injection via list elements is not possible.
-- **Nested objects** — dot-notation (`#Ids[].subProperty#`) accesses a property of each list element when the list contains objects rather than scalars.
+- **Nested objects** — dot-notation (`#Ids[].subProperty#`) accesses a property of each list element when the list contains objects.
 - **`conjunction` placement** — the conjunction appears between elements only, never before the first or after the last.
 
 ---

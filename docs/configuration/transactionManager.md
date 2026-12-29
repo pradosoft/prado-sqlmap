@@ -120,7 +120,7 @@ Inside a running PRADO application, use the `ConnectionID` property of [`TSqlMap
 </modules>
 ```
 
-This approach lets the application connection pool manage the PDO connection and keeps credentials in the application config rather than the SqlMap config file. See [Integrating with a PRADO Application](../integration.md) for full details.
+The application connection pool manages the PDO connection, and the credentials stay in the application config. See [Integrating with a PRADO Application](../integration.md) for full details.
 
 ## Notes
 

@@ -13,7 +13,7 @@ Adopts the formats and features of [MyBatis 3](https://mybatis.org/mybatis-3/), 
 - Dynamic SQL: `<if>`, `<choose>`, `<when>`, `<otherwise>`, `<trim>`, `<where>`, `<set>`, `<foreach>`, and `<bind>`, with an OGNL-subset expression language. See [MyBatis elements](docs/dynamic-sql/mybatis.md). Classes are in `Prado\Data\SqlMap\Scripting`; `TDynamicSql` builds the prepared statement.
 - The iBATIS dynamic tags (`<dynamic>`, `<isNull>`, `<isEqual>`, `<iterate>`, and the others in [Dynamic SQL](docs/dynamic-sql/README.md)) are evaluated. They were documented and not implemented.
 - `#{property}` and `${expression}` tokens, with the `javaType`, `jdbcType`, `mode`, `numericScale`, and `typeHandler` options. The iBATIS colon form `#property:dbType:nullValue#` is parsed.
-- `<mapper namespace="">` mapping files, `<sql>` fragments, and `<include>` with `<property>`.
+- `<mapper namespace="">` mapping files, `<sql>` fragments, and `<include>` with `<property>`. A `<mapper namespace="">` element with content inside `<mappers>` defines statements in the configuration file, qualified by its namespace.
 - `<configuration>` files: `<properties resource="">`, `<settings>`, `<typeAliases>`, `<typeHandlers>` with `handler`, `<environments>` with `<dataSource>`, `<databaseIdProvider>`, and `<mappers>`.
 - Settings `cacheEnabled`, `mapUnderscoreToCamelCase`, `autoMappingBehavior`, `useGeneratedKeys`, and `useStatementNamespaces`, through `TSqlMapManager::getSetting()` and `setSetting()`.
 - `databaseId` on statements and `<sql>` fragments. `TSqlMapManager::getDatabaseId()` is the PDO driver name or its `<databaseIdProvider>` alias.
@@ -61,7 +61,7 @@ Adopts the formats and features of [MyBatis 3](https://mybatis.org/mybatis-3/), 
 - A `select` result property of type `array` loads when the statement has no `listClass`.
 - `TPropertyAccess::has()` returns false for an undefined property of a `TComponent`.
 
-## [1.0.0] - Unreleased
+## [1.0.0] - 2026-10-22
 
 First standalone release for PRADO 4.4. SqlMap moves out of the PRADO framework (`framework/Data/SqlMap`) into this package. Namespaces and class names are unchanged. The baseline is the framework copy in PRADO `master` at commit `2c7e90da` (2026-10-21), including every SqlMap fix made there through pradosoft/prado#1330. The entries below are differences from that baseline. See the [migration guide](docs/migration.md) for upgrade steps.
 

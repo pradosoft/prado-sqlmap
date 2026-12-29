@@ -2,7 +2,7 @@
 
 # Mappings
 
-SqlMap transfers data between SQL and PHP in two directions: parameters flow from PHP into SQL, and result rows flow from SQL back into PHP objects. Two explicit XML constructs handle these concerns — [`parameterMap`](parameterMap.md) and [`resultMap`](resultMap.md) — along with inline parameter syntax embedded directly in the SQL string. For result mapping, an implicit `resultClass` shortcut is also available when full control is not needed.
+SqlMap transfers data between SQL and PHP in two directions: parameters flow from PHP into SQL, and result rows flow from SQL back into PHP objects. Two explicit XML constructs handle these concerns, [`parameterMap`](parameterMap.md) and [`resultMap`](resultMap.md), along with inline parameter syntax embedded directly in the SQL string. For result mapping, an implicit `resultClass` shortcut is also available when full control is not needed.
 
 ## Comparison
 

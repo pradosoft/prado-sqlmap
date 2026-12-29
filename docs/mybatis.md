@@ -30,7 +30,7 @@ This page maps each MyBatis 3 feature to its prado-sqlmap form.
 | `<typeHandlers>`, `<typeHandler handler="" javaType="" jdbcType="">`, `<package name="">` | Supported. A package registers each concrete `TSqlMapTypeHandler` of a PSR-4 namespace. |
 | `<environments>`, `<environment>`, `<dataSource>` | Supported. The data source takes a PDO `dsn`. `<transactionManager type="MANAGED">` leaves transactions to the application. See [transactionManager](configuration/transactionManager.md). |
 | `<databaseIdProvider>` | Supported. Each `<property>` maps a PDO driver name to a database id. |
-| `<mappers>` | `resource`, `class`, `url`, and `<package name="">` are supported. A `url` is a `file://` URL or a file path. A package registers each interface of a PSR-4 namespace. |
+| `<mappers>` | `resource`, `class`, `url`, and `<package name="">` are supported. A `url` is a `file://` URL or a file path. A package registers each interface of a PSR-4 namespace. A `<mapper namespace="">` element with content defines its statements in place, and its namespace qualifies their IDs. |
 | `<plugins>`, `<plugin interceptor="">` | Supported. See [Plugins](session.md#plugins). |
 | `<objectFactory>`, `<objectWrapperFactory>`, `<reflectorFactory>` | Not supported. |
 

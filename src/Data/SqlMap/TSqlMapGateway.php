@@ -379,9 +379,8 @@ class TSqlMapGateway extends \Prado\TComponent
 	/**
 	 * Executes a Sql INSERT statement.
 	 *
-	 * Insert is a bit different from other update methods, as it provides
-	 * facilities for returning the primary key of the newly inserted row
-	 * (rather than the effected rows),
+	 * Insert returns the primary key of the inserted row. The other write
+	 * methods return the number of affected rows.
 	 *
 	 * The parameter object is generally used to supply the input data for the
 	 * INSERT values.

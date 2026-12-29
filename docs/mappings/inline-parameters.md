@@ -83,7 +83,7 @@ The [`TPropertyAccess`](../../src/Data/SqlMap/DataMapper/TPropertyAccess.php) he
 
 ## `$property$` Syntax
 
-The `$property$` form (dollar signs surrounding the property name) performs raw string substitution into the SQL text before the statement is prepared. The resolved value is inserted literally — it is **not** a bound parameter.
+The `$property$` form (dollar signs surrounding the property name) performs raw string substitution into the SQL text before the statement is prepared. The resolved value is inserted literally. It is **not** a bound parameter.
 
 **SQL injection warning:** never use `$property$` with untrusted user input. Use this form only for SQL fragments that cannot be parameterised, such as column names, table names, `ORDER BY` expressions, or `LIKE` pattern prefixes.
 

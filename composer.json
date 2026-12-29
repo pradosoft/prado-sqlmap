@@ -66,15 +66,18 @@
 		"fix": "vendor/bin/php-cs-fixer fix src/",
 		"stan": "phpstan analyse --memory-limit=512M",
 		"test": "vendor/bin/phpunit --testsuite unit",
-		"unittest": "vendor/bin/phpunit --testsuite unit,db-sqlite,db-mysql,db-pgsql,db-firebird",
+		"unittest": "vendor/bin/phpunit --testsuite unit",
 		"db-sqlite": "vendor/bin/phpunit --testsuite db-sqlite",
 		"db-mysql": "vendor/bin/phpunit --testsuite db-mysql",
 		"db-pgsql": "vendor/bin/phpunit --testsuite db-pgsql",
 		"db-firebird": "vendor/bin/phpunit --testsuite db-firebird",
+		"db-sqlsrv": "vendor/bin/phpunit --testsuite db-sqlsrv",
+		"db-oracle": "vendor/bin/phpunit --testsuite db-oracle",
+		"db-ibm": "vendor/bin/phpunit --testsuite db-ibm",
 		"dbtest": "vendor/bin/phpunit --testsuite unit,db-sqlite,db-mysql,db-pgsql,db-firebird",
 		"fulltest": [
 			"find src -name '*.php' | xargs php -l",
-			"vendor/bin/php-cs-fixer fix src/",
+			"vendor/bin/php-cs-fixer fix --dry-run src/",
 			"@stan",
 			"@test"
 		]

@@ -10,7 +10,7 @@ A statement may use the iBATIS tags on this page, the [MyBatis elements](mybatis
 
 A [`<dynamic>`](dynamic.md) element wraps one or more conditional child tags. At execution time, each child tag evaluates a condition against the parameter object. Tags whose condition is satisfied contribute their SQL fragment to the final statement; tags whose condition is not satisfied are omitted entirely.
 
-The `<dynamic>` element itself has a `prepend` attribute — a connective keyword such as `WHERE` or `AND` — that is injected before the block when at least one child tag matches. When no child matches the entire `<dynamic>` block, including its prepend, is suppressed.
+The `<dynamic>` element itself has a `prepend` attribute, a connective keyword such as `WHERE` or `AND`, that is injected before the block when at least one child tag matches. When no child matches the entire `<dynamic>` block, including its prepend, is suppressed.
 
 Example: a select that conditionally filters by two columns:
 

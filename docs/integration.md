@@ -96,7 +96,7 @@ When `ConnectionID` is set and the manager is loaded from cache, `TSqlMapConfig`
 
 **Class:** `Prado\Data\SqlMap\TSqlMapManager`
 
-`TSqlMapManager` holds all parsed configuration — mapped statements, result maps, parameter maps, cache models — and owns the database connection.
+`TSqlMapManager` holds the parsed configuration (mapped statements, result maps, parameter maps, cache models) and owns the database connection.
 
 ### Key methods
 
@@ -171,7 +171,7 @@ $affected = $sqlmap->update('UpdateAccountEmail', $accountData);
 $sqlmap->delete('DeleteAccount', $accountId);
 ```
 
-The `Client` property caches the gateway instance — calling it multiple times within a request returns the same object.
+The `Client` property caches the gateway instance. Each call within a request returns the same object.
 
 ---
 
@@ -183,7 +183,7 @@ Parsing SqlMap XML configuration files on every request adds overhead proportion
 
 **Cache invalidation:** unless the application is running in `TApplicationMode::Performance` mode, `TSqlMapConfig` attaches file-modification dependencies for each parsed XML file. The cached entry is invalidated automatically when any of those files change on disk.
 
-In `Performance` mode the dependencies are not attached — the cache entry persists until it expires or is manually cleared. Call `TSqlMapConfig::clearCache()` to force invalidation:
+In `Performance` mode the dependencies are not attached. The cache entry persists until it expires or is cleared. Call `TSqlMapConfig::clearCache()` to force invalidation:
 
 ```php
 $this->Application->Modules['sqlmap']->clearCache();

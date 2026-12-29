@@ -130,7 +130,7 @@ The `cacheModel` attribute on an `insert`, `update`, or `delete` statement flush
 
 ## APPLICATION cache
 
-The `Basic` implementation delegates to the PRADO application cache (`Prado::getApplication()->getCache()`). This requires that an [`ICache`](https://github.com/pradosoft/prado) component — such as `TMemCache` or `TDbCache` — is configured in the application and that [`TSqlMapApplicationCache`](../../src/Data/SqlMap/DataMapper/TSqlMapApplicationCache.php) is available.
+The `Basic` implementation delegates to the PRADO application cache (`Prado::getApplication()->getCache()`). This requires that an [`ICache`](https://github.com/pradosoft/prado) component, such as `TMemCache` or `TDbCache`, is configured in the application and that [`TSqlMapApplicationCache`](../../src/Data/SqlMap/DataMapper/TSqlMapApplicationCache.php) is available.
 
 ```xml
 <cacheModel id="sharedCache" implementation="Basic">

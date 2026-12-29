@@ -432,7 +432,7 @@ WHERE email = #emailAddress, dbType=PDO::PARAM_STR, nullValue=no_email@provided.
 
 For a list or array parameter, use `#[]#` (positional) or `#propertyName[]#` (named) inside `<iterate>`.
 
-When the parameter is a scalar (`int`, `string`, etc.) rather than an object, use the special name `value`: `#value#`.
+When the parameter is a scalar (`int`, `string`, etc.), use the special name `value`: `#value#`.
 
 #### `$property$` — literal string substitution
 
