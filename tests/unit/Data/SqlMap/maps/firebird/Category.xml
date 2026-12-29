@@ -68,9 +68,9 @@
 				SELECT GEN_ID(categories_gen, 0) AS "value" FROM RDB$DATABASE
             </selectKey>
 			insert into Categories  
-				(Category_Name, Category_Guid)
+				(Category_Id, Category_Name, Category_Guid)
 			values 
-				(?,?);
+				(NEXT VALUE FOR categories_gen, ?,?)
 		</insert>
 		
 		<update id="UpdateCategoryViaParameterMap" parameterMap="UpdateParam">
